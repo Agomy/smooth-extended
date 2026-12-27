@@ -9,8 +9,9 @@ use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::parts;
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
+use smooth_platform::gpu::Gpu;
 use smooth_platform::media::{Button, Cmd, Player};
-use smooth_platform::stats::Core;
+use smooth_platform::stats::{Core, Top};
 use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
@@ -32,6 +33,10 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(i) => match i {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + (TOP + 1) as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + cores_height(st) + 34.0 + TOP as f32 * 38.0).min(max)),
+            Island::Gpu => match &st.stats.gpu {
+                Some(g) => (340.0, (PAD * 2.0 + 30.0 + 92.0 * 2.0 + if sensors(st, g).is_empty() { 0.0 } else { 64.0 } + 34.0 + (TOP + 1) as f32 * 38.0).min(max)),
+                None => (340.0, PAD * 2.0 + 60.0),
+            },
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
@@ -74,25 +79,36 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match i {
         Island::Memory => {
             let s = &st.stats;
-            let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
-            shares(ui, &mut a, v);
-            top(ui, a, true);
+            shares(ui, &mut a, tr("in use"), s.mem_used, s.mem_total);
+            top(ui, a, Top::Memory);
         }
         Island::Cpu => {
             title(ui, &mut a, tr("Processor"), "");
-            let mut r = a.cut_top(80.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), 26.0, 600, c.text);
-            let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-            while h.len() < 60 {
-                h.insert(0, 0.0);
-            }
-            ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
+            load(ui, &mut a, st.stats.cpu, &st.cpu);
             cores(ui, a.cut_top(cores_height(st)));
-            top(ui, a, false);
+            top(ui, a, Top::Cpu);
+        }
+        Island::Gpu => {
+            let Some(g) = &st.stats.gpu else {
+                title(ui, &mut a, tr("Graphics card"), "");
+                return ui.text(tr("No graphics card found"), a, 13.0, 400, c.dim);
+            };
+            title(ui, &mut a, tr("Graphics card"), &g.name);
+            load(ui, &mut a, g.load, &st.gpu);
+            let all = sensors(st, g);
+            if !all.is_empty() {
+                for (r, (name, v)) in a.cut_top(52.0).columns(all.len(), 8.0).into_iter().zip(&all) {
+                    ui.card(r);
+                    ui.center(name, rect(r.x + 6.0, r.y + 7.0, r.w - 12.0, 16.0), 11.5, 400, c.dim);
+                    // The unit is a long word in some languages.
+                    let fits = (r.w - 14.0) / ui.p.measure(v, 14.0, 600).max(1.0);
+                    ui.center(v, rect(r.x + 6.0, r.y + 24.0, r.w - 12.0, 20.0), 14.0 * fits.clamp(0.7, 1.0), 600, c.text);
+                }
+                a.cut_top(12.0);
+            }
+            shares(ui, &mut a, &format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), g.mem_used, g.mem_total);
+            top(ui, a, Top::Gpu);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -166,18 +182,39 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// How busy something is, now and in the last minute.
+fn load(ui: &mut Ui, a: &mut Rect, v: f32, past: &std::collections::VecDeque<f32>) {
+    let c = ui.c;
+    let mut r = a.cut_top(80.0);
+    a.cut_top(12.0);
+    ui.card(r);
+    r = r.inset(14.0, 12.0);
+    ui.text(&percent(v), r.cut_left(86.0), 26.0, 600, c.text);
+    let mut h = vec![0.0; 60usize.saturating_sub(past.len())];
+    h.extend(past);
+    ui.p.chart(r, &h, 2.0, load_color(&c, v), true);
+}
+/// What the graphics card says about itself. Many leave something out.
+fn sensors(st: &State, g: &Gpu) -> Vec<(&'static str, String)> {
+    let temp = g.temp.map(|t| (tr("Temperature"), degrees(st, t)));
+    let fan = g.fan.map(|n| (tr("Fan"), tr("{} rpm").replace("{}", &n.to_string())));
+    let power = g.power.map(|p| (tr("Power draw"), percent(p)));
+    [temp, fan, power].into_iter().flatten().collect()
+}
+
 /// The colour of a program in the picture of the memory.
 fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
     let (colours, other) = c.parts();
     st.top_colours.of(exe).and_then(|n| colours.get(n).copied()).unwrap_or(other)
 }
 /// The memory in use that belongs to no program of the list.
-fn everything_else(st: &State) -> u64 {
-    parts::rest(st.stats.mem_used, st.top.iter().take(TOP).map(|p| p.memory))
+fn everything_else(st: &State, used: u64) -> u64 {
+    parts::rest(used, st.top.iter().take(TOP).map(|p| p.memory))
 }
 /// The memory as a bar: a part for each program of the list, in its order, then everything else. What is left empty is free.
-fn shares(ui: &mut Ui, a: &mut Rect, v: f32) {
+fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64) {
     let (st, c) = (ui.st, ui.c);
+    let v = used as f32 / total.max(1) as f32;
     let r = a.cut_top(80.0);
     a.cut_top(12.0);
     ui.card(r);
@@ -186,13 +223,13 @@ fn shares(ui: &mut Ui, a: &mut Rect, v: f32) {
     let w = ui.p.measure(&s, 26.0, 600) + 8.0;
     // The parts keep their colours, so this is what turns yellow and red.
     ui.text(&s, rect(q.x, q.y + 11.0, w, 32.0), 26.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
-    ui.text(tr("in use"), rect(q.x + w, q.y + 20.0, q.w - w, 18.0), 12.5, 400, c.dim);
+    ui.text(says, rect(q.x + w, q.y + 20.0, q.w - w, 18.0), 12.5, 400, c.dim);
     let b = rect(q.x, r.bottom() - 27.0, q.w, 13.0);
     ui.p.fill(b, 4.0, c.track);
     let programs = st.top.iter().take(TOP).map(|p| (p.memory, part_color(st, &c, &p.exe)));
     let mut x = b.x;
-    for (n, col) in programs.chain([(everything_else(st), c.parts().1)]) {
-        let w = b.w * n as f32 / st.stats.mem_total.max(1) as f32;
+    for (n, col) in programs.chain([(everything_else(st, used), c.parts().1)]) {
+        let w = b.w * n as f32 / total.max(1) as f32;
         // A gap between two parts, but nothing disappears in it.
         let p = rect(x, b.y, (w - 1.0).max(1.0).min(b.right() - x), b.h);
         if x == b.x {
@@ -288,8 +325,15 @@ fn tenths(v: f32) -> String {
     }
 }
 
-fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
+fn top(ui: &mut Ui, mut a: Rect, by: Top) {
     let (st, c) = (ui.st, ui.c);
+    // The parts of what the bar above shows.
+    let whole = match by {
+        Top::Memory => Some(st.stats.mem_used),
+        Top::Gpu => Some(st.stats.gpu.as_ref().map_or(0, |g| g.mem_used)),
+        Top::Cpu => None,
+    };
+    let memory = whole.is_some();
     ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
@@ -303,16 +347,16 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
         };
         let s = ui.spot(rect(r.x - 9.0, r.y, r.w + 18.0, r.h), &st.app_name(&p.exe), 12.0, act);
         s.alt = menu;
-        s.detail = if memory { bytes(p.memory) } else { share(p.cpu) };
+        s.detail = if memory { bytes(p.memory) } else { share(p.load) };
         if memory {
             ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe));
             r.cut_left(17.0);
         }
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
+        ui.right(&if memory { bytes(p.memory) } else { share(p.load) }, r.cut_right(74.0), 12.5, 600, c.text);
         // The share of the whole processor says little about a program that cannot spread its work.
-        let used = p.cpu * st.stats.threads as f32;
+        let used = p.load * st.stats.threads as f32;
         if !memory && (used >= 0.95 || p.full > 0) {
             let mut low = rect(r.x, r.y + 19.0, r.w, 15.0);
             r = rect(r.x, r.y + 2.0, r.w, 18.0);
@@ -322,13 +366,17 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
                 ui.text(&tr("{} at the limit").replace("{}", &p.full.to_string()), low, 11.0, 600, c.warn);
             }
         }
+        if by == Top::Gpu && p.load >= 0.005 {
+            ui.text(&tr("{} active").replace("{}", &share(p.load)), rect(r.x, r.y + 19.0, r.w, 15.0), 11.0, 400, c.dim);
+            r = rect(r.x, r.y + 2.0, r.w, 18.0);
+        }
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
     }
-    if memory && !st.top.is_empty() {
+    if let Some(whole) = whole.filter(|_| !st.top.is_empty()) {
         let mut r = a.cut_top(38.0);
         ui.p.circle(r.x + 4.0, r.cy(), 4.0, c.parts().1);
         r.cut_left(17.0 + 36.0);
-        ui.right(&bytes(everything_else(st)), r.cut_right(74.0), 12.5, 600, c.dim);
+        ui.right(&bytes(everything_else(st, whole)), r.cut_right(74.0), 12.5, 600, c.dim);
         ui.text(tr("Everything else"), r, 13.0, 400, c.dim);
     }
 }

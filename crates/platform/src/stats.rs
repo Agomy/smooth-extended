@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use crate::gpu::Gpu;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -48,12 +49,23 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Only if it was asked for, and if there is one.
+    pub gpu: Option<Gpu>,
+}
+/// What the programs are listed by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Top {
+    Memory,
+    Cpu,
+    Gpu,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
-    pub cpu: f32,
+    /// Its part of the processor, or of the graphics card if that was asked for.
+    pub load: f32,
     /// What it alone has in the memory right now, as in Task Manager. Not what it has reserved: much of that may lie on the disk.
+    /// For the graphics card, what it has there.
     pub memory: u64,
     /// How many of its threads have a thread of the processor to themselves, and could use more.
     pub full: usize,
@@ -76,6 +88,7 @@ pub struct Sampler {
     /// The same for each thread of the programs, by its number.
     per_thread: HashMap<usize, (i64, i64)>,
     top_at: Option<Instant>,
+    gpu: crate::gpu::Watch,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -178,7 +191,7 @@ fn full(old: Option<&(i64, i64)>, now: (i64, i64), dt: i64) -> bool {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+    pub fn sample(&mut self, disks: bool, disk_activity: bool, gpu: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -216,6 +229,7 @@ impl Sampler {
             disks: list,
             down,
             up,
+            gpu: if gpu { self.gpu.sample() } else { None },
         }
     }
 
@@ -237,10 +251,15 @@ impl Sampler {
         self.per_thread = Default::default();
         self.process_total = 0;
         self.top_at = None;
+        self.gpu.clear_top();
     }
 
     /// The hungriest programs, processes of one program added together.
-    pub fn top(&mut self, n: usize, by_memory: bool) -> Vec<Process> {
+    pub fn top(&mut self, n: usize, by: Top) -> Vec<Process> {
+        if by == Top::Gpu {
+            return self.gpu.top(n);
+        }
+        let by_memory = by == Top::Memory;
         let now = Instant::now();
         // When the widget was closed (e.g. with no stats island on the bar), old deltas are stale.
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
@@ -293,11 +312,11 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full, count))| Process { exe, cpu, memory, full, count }).collect();
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full, count))| Process { exe, load: cpu, memory, full, count }).collect();
         if by_memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         } else {
-            out.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory)));
+            out.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory)));
         }
         out.truncate(n);
         out
@@ -417,15 +436,15 @@ mod tests {
         assert!(!full(None, (5, 195), 100));
         // One that works all the time, in this very process.
         let mut s = Sampler::default();
-        s.top(1000, false);
+        s.top(1000, Top::Cpu);
         let t = Instant::now();
         while t.elapsed() < Duration::from_millis(400) {
             std::hint::spin_loop();
         }
         let me = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
-        let all = s.top(1000, false);
+        let all = s.top(1000, Top::Cpu);
         let p = all.iter().find(|p| p.exe.to_lowercase() == me).unwrap();
-        assert!(p.cpu > 0.0 && threads().iter().any(|t| t.1 == std::process::id()));
+        assert!(p.load > 0.0 && threads().iter().any(|t| t.1 == std::process::id()));
     }
     #[test]
     fn only_memory_that_is_used_counts() {
@@ -443,9 +462,9 @@ mod tests {
     #[test]
     fn every_core_is_read() {
         let mut s = Sampler::default();
-        s.sample(false, false);
+        s.sample(false, false, false);
         std::thread::sleep(Duration::from_millis(100));
-        let v = s.sample(false, false);
+        let v = s.sample(false, false, false);
         assert!(!v.cores.is_empty() && v.cores.len() <= v.threads);
         assert!(v.cores.iter().all(|c| (0.0..=1.0).contains(&c.load())));
     }
@@ -465,7 +484,7 @@ mod tests {
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
         s.drives.insert(0, (10, 20));
-        let out = s.sample(false, false);
+        let out = s.sample(false, false, false);
         assert!(out.disks.is_empty());
         assert!(s.drives.is_empty());
     }

@@ -396,6 +396,7 @@ pub struct State {
     pub cpu: VecDeque<f32>,
     /// The same for each core.
     pub cores: Vec<VecDeque<os::stats::Core>>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
     pub top_colours: smooth_core::parts::Colours,
@@ -487,6 +488,7 @@ impl State {
             stats: Default::default(),
             cpu: Default::default(),
             cores: vec![],
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             top_colours: Default::default(),

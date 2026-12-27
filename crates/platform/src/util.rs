@@ -289,12 +289,32 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let (mut b, mut n) = ([0u16; 1024], 1024u32);
-        let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n);
+        let path = path_of(p);
         let _ = CloseHandle(p);
-        r.ok()?;
-        Some(String::from_utf16_lossy(&b[..n as usize]))
+        path
     }
+}
+pub fn path_of(process: HANDLE) -> Option<String> {
+    let (mut b, mut n) = ([0u16; 1024], 1024u32);
+    unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n) }.ok()?;
+    Some(String::from_utf16_lossy(&b[..n as usize]))
+}
+/// The numbers of all processes except those of the kernel.
+pub fn processes() -> Vec<u32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::*;
+    let mut all = vec![];
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return all };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            all.push(e.th32ProcessID);
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+    }
+    all.retain(|p| *p > 4);
+    all
 }
 /// The folder of Windows itself.
 pub fn windows_dir() -> String {

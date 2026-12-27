@@ -124,7 +124,12 @@ The memory panel shows what programs really have in the memory, each without wha
 often several times that and would not fit into a picture of the whole. All that belongs to no program of the list, Windows and its drivers included, is
 “everything else”. A program keeps its colour as long as it is listed (`core/parts.rs`), and the colours can be told apart with red-green blindness too.
 
-In both lists a click brings the window of a program forward, and the right button closes or ends it. Unlike “End task” of an app button this means every
+The graphics card is asked through the kernel's own statistics (`platform/gpu.rs`), which is what Task Manager reads. Its load is that of its busiest engine.
+The performance counters would say the same, but take 8 MB and half a second to open, and count the memory of the compositor several times: 6 GB where
+2.3 were in use altogether. One look takes 6 ms, the list of programs 18 ms, and both happen only while something shows them. Programs of an administrator
+and those of Windows, the compositor among them, may not be read and are “everything else”. The island is off until it is switched on in the settings.
+
+In all three lists a click brings the window of a program forward, and the right button closes or ends it. Unlike “End task” of an app button this means every
 process of that file, windows or not, so it says how many there are and asks first. They are looked up again at that moment, because the number of a process
 that has ended goes to another one. What lies in the folder of Windows is never offered, nor is Smooth itself (`can_end` in `core/tasks.rs`).
 Explorer is always listed, being the desktop. A click opens a folder window if there is none, and it can be started anew, also after a question.

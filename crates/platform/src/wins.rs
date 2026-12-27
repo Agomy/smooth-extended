@@ -400,24 +400,16 @@ pub fn end_program(exe: &str) -> usize {
     let mut left = 0;
     let mut open = vec![];
     unsafe {
-        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return 1 };
-        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        let mut more = Process32FirstW(s, &mut e).is_ok();
-        while more {
-            let pid = e.th32ProcessID;
-            if pid > 4 && pid != std::process::id() {
-                // While it is held open nobody else can get its number.
-                let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).ok();
-                match (process_path(pid).is_some_and(|x| x.eq_ignore_ascii_case(exe)), p) {
-                    (true, Some(p)) => open.push(p),
-                    (true, None) => left += 1,
-                    (false, Some(p)) => _ = CloseHandle(p),
-                    _ => {}
-                }
+        for pid in crate::util::processes().into_iter().filter(|p| *p != std::process::id()) {
+            // While it is held open nobody else can get its number.
+            let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).ok();
+            match (process_path(pid).is_some_and(|x| x.eq_ignore_ascii_case(exe)), p) {
+                (true, Some(p)) => open.push(p),
+                (true, None) => left += 1,
+                (false, Some(p)) => _ = CloseHandle(p),
+                _ => {}
             }
-            more = Process32NextW(s, &mut e).is_ok();
         }
-        let _ = CloseHandle(s);
         for p in &open {
             // One that went with its parent says no here, but it is gone all the same.
             let _ = TerminateProcess(*p, 1);

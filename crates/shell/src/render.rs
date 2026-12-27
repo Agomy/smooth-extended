@@ -626,8 +626,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],
         down: 1.4e6,
         up: 9.2e4,
+        gpu: Some(os::gpu::Gpu { name: "GeForce RTX 3090".into(), load: 0.37, mem_used: 13 * GB, mem_total: 24 * GB, temp: Some(64.0), fan: Some(1540), power: Some(0.58) }),
     };
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
+    st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.25).cos()).collect();
     st.cores = (0..16)
         .map(|n| {
             (0..60)
@@ -643,7 +645,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.top = [("explorer", 0.12, 5200), ("notepad", 0.06, 2900), ("regedit", 0.02, 1700), ("write", 0.01, 900), ("hh", 0.01, 420), ("splwow64", 0.0, 260)]
         .iter()
-        .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), cpu: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize, count: 1 })
+        .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), load: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize, count: 1 })
         .collect();
     st.top_colours.list(st.top.iter().map(|p| p.exe.as_str()));
     let utc = os::util::now();

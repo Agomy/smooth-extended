@@ -247,6 +247,17 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
 
+/// By what the open panel lists programs.
+fn listed(panel: Option<&What>) -> Option<os::stats::Top> {
+    use os::stats::Top;
+    match panel {
+        Some(What::Widget(Island::Memory)) => Some(Top::Memory),
+        Some(What::Widget(Island::Cpu)) => Some(Top::Cpu),
+        Some(What::Widget(Island::Gpu)) => Some(Top::Gpu),
+        _ => None,
+    }
+}
+
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
@@ -495,7 +506,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -571,11 +582,8 @@ impl App {
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
-                    top: match widget {
-                        Some(Island::Memory) => Some(true),
-                        Some(Island::Cpu) => Some(false),
-                        _ => None,
-                    },
+                    gpu: widget == Some(Island::Gpu) || bar && self.st.cfg.bar.order.contains(&Island::Gpu),
+                    top: listed(self.panel()),
                 };
                 let _ = self.to.stats.send(ask);
             }
@@ -1023,7 +1031,16 @@ impl App {
                     st.traffic.pop_front();
                 }
                 st.stats = s;
-                if let Some(t) = top {
+                if let Some(g) = &st.stats.gpu {
+                    st.gpu.push_back(g.load);
+                    while st.gpu.len() > 60 {
+                        st.gpu.pop_front();
+                    }
+                } else {
+                    st.gpu.clear();
+                }
+                // It may have been asked for by the panel that was open before.
+                if let Some((_, t)) = top.filter(|t| Some(t.0) == listed(self.shown.panel.as_ref().map(|p| &p.what))) {
                     st.top_colours.list(t.iter().map(|p| p.exe.as_str()));
                     st.top = t;
                 }
@@ -1772,7 +1789,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.st.top_colours.clear();
                 self.later(Tick::Stats, 0);
@@ -2252,7 +2269,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && [Island::Disk, Island::Gpu].iter().any(|i| now.bar.order.contains(i)) {
             self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
