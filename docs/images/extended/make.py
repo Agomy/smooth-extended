@@ -1,0 +1,59 @@
+"""Puts the pictures of the README together from views that Smooth drew itself, with made-up data. Needs Pillow and numpy.
+
+    for t in dark light; do
+        smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory menu-end home quick start $([ $t = light ] && echo light) accent=#8c7bff scale=2
+    done
+    python docs/images/extended/make.py out/pics docs/images/extended
+"""
+import json,sys,numpy as np
+from PIL import Image,ImageDraw,ImageFilter
+P=sys.argv[1]; OUT=sys.argv[2]; S=2
+def wall(w,h,base,blobs):
+    y,x=np.mgrid[0:h:8,0:w:8].astype(float); a=np.zeros(x.shape+(3,))+np.array(base,float)
+    for cx,cy,r,col,k in blobs:
+        d=((x/w-cx)*w/h)**2+(y/h-cy)**2; m=(k*np.exp(-d/(2*r*r)))[...,None]; a=a*(1-m)+np.array(col)*m
+    return Image.fromarray(a.clip(0,255).astype('uint8')).resize((w,h),Image.BICUBIC)
+def load(f):
+    a=np.asarray(Image.open(f).convert('RGBA')).astype(float); return a
+class Scene:
+    def __init__(s,theme,w,h,bg):
+        s.d=f'{P}/{theme}'; s.j=json.load(open(s.d+'/layers.json')); s.pal=s.j['palette']; s.dark=theme=='dark'
+        s.im=bg.convert('RGB'); s.blur=s.im.filter(ImageFilter.GaussianBlur(40))
+    def paste(s,f,x,y,size=None):
+        i=Image.open(f'{s.d}/{f}').convert('RGBA')
+        if size: i=i.resize(size,Image.LANCZOS)
+        s.im.paste(i,(round(x),round(y)),i)
+    def put(s,name,x,y,over=False):
+        v=s.j[name]; w,h=[round(k*S) for k in v['at'][2:]]; X,Y=round(x*S),round(y*S); q=round(v['radius']*S)
+        W,H=s.im.size
+        m=Image.new('L',(W,H),0); ImageDraw.Draw(m).rounded_rectangle((X,Y+10,X+w,Y+h+10),q,fill=110 if s.dark else 60)
+        s.im.paste((0,0,0),(0,0),m.filter(ImageFilter.GaussianBlur(28)))
+        a4=Image.new('L',(w*2,h*2),0); ImageDraw.Draw(a4).rounded_rectangle((0,0,w*2-1,h*2-1),q*2,fill=255); mask=a4.resize((w,h),Image.LANCZOS)
+        src=(s.im.filter(ImageFilter.GaussianBlur(30)) if over else s.blur).crop((X,Y,X+w,Y+h))
+        g=np.asarray(src).astype(float); t=np.linspace(0,1,h)[:,None,None]
+        A,B=np.array(s.pal['top']),np.array(s.pal['bottom']); c=(A*(1-t)+B*t); al=c[...,3:]
+        if over: al=np.maximum(al,.86)
+        g=g*(1-al)+c[...,:3]*255*al
+        s.im.paste(Image.fromarray(g.clip(0,255).astype('uint8')),(X,Y),mask)
+        r=Image.new('L',(w*2,h*2),0); ImageDraw.Draw(r).rounded_rectangle((1,1,w*2-2,h*2-2),q*2,outline=round(255*s.pal['rim'][3]),width=4); r=r.resize((w,h),Image.LANCZOS)
+        s.im.paste(tuple(round(k*255) for k in s.pal['rim'][:3]),(X,Y),r)
+        s.paste(v['file'],X,Y)
+        for sp in v['sprites']:
+            a=sp['at']; s.paste(sp['file'],X+a[0]*S,Y+a[1]*S,(round(a[2]*S),round(a[3]*S)))
+    def bar(s,base,dx=0):
+        for k,v in s.j.items():
+            if k.startswith('bar/') : s.put(k,v['at'][0]+dx,v['at'][1]-1080+base)
+    def save(s,f,top=0):
+        s.im=s.im.crop((0,top*S,s.im.width,s.im.height)); s.im.resize((s.im.width*5//8,s.im.height*5//8),Image.LANCZOS).save(f'{OUT}/{f}',quality=88,optimize=True)
+def night(w,h): return wall(w*S,h*S,(14,16,34),[(.05,.15,.42,(70,56,200),.95),(.42,.95,.38,(24,96,214),.9),(.62,.35,.3,(120,44,170),.85),(.92,.08,.34,(206,66,120),.9),(1.0,.6,.3,(246,140,84),.9)])
+def day(w,h): return wall(w*S,h*S,(214,224,246),[(.05,.1,.4,(150,170,255),.9),(.45,.95,.4,(130,200,250),.9),(.7,.2,.32,(236,170,226),.85),(1.0,.7,.36,(255,196,150),.9)])
+a=Scene('dark',1920,1000,night(1920,1000))
+base=850; x0=280
+for n,x in (('widget-cpu',x0),('widget-gpu',x0+370),('widget-memory',x0+740)): a.put(n,x,base-a.j[n]['at'][3]+30)
+a.put('menu-end',x0+740+250,base-458+30+240,True); a.bar(990); a.save('panels-dark.jpg',150)
+a=Scene('dark',1920,1040,night(1920,1040))
+for n,x in (('quick',85),('home',581),('start',1171)): a.put(n,x,870-a.j[n]['at'][3])
+a.bar(1040); a.save('overview.jpg')
+a=Scene('light',1920,1000,day(1920,1000))
+for n,x in (('widget-cpu',x0),('widget-gpu',x0+370),('widget-memory',x0+740)): a.put(n,x,base-a.j[n]['at'][3]+30)
+a.put('menu-end',x0+740+250,base-458+30+240,True); a.bar(990); a.save('panels-light.jpg',150)

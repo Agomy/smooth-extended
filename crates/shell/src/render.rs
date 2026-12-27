@@ -208,7 +208,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-program" => What::Menu(Menu::Program(r"C:\Program Files\Notes\notes.exe".into(), 14)),
         "menu-explorer" => What::Menu(Menu::Program(format!(r"{}\explorer.exe", os::util::windows_dir()), 1)),
         "menu-restart" => What::Menu(Menu::RestartExplorer),
-        "menu-end" => What::Menu(Menu::EndProgram(r"C:\Program Files\Notes\notes.exe".into(), 14)),
+        "menu-end" => What::Menu(Menu::EndProgram("MSEdge".into(), 23)),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
@@ -493,7 +493,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
+    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Gpu, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
@@ -626,7 +626,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],
         down: 1.4e6,
         up: 9.2e4,
-        gpu: Some(os::gpu::Gpu { name: "GeForce RTX 3090".into(), load: 0.37, mem_used: 13 * GB, mem_total: 24 * GB, temp: Some(64.0), fan: Some(1540), power: Some(0.58) }),
+        gpu: Some(os::gpu::Gpu { name: "Radeon RX 7900 XTX".into(), load: 0.37, mem_used: 13 * GB, mem_total: 24 * GB, temp: Some(64.0), fan: Some(1540), power: Some(0.58) }),
     };
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.25).cos()).collect();
@@ -643,10 +643,19 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         .collect();
     st.stats.cores = st.cores.iter().map(|c: &std::collections::VecDeque<_>| c[59]).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
-    st.top = [("explorer", 0.12, 5200), ("notepad", 0.06, 2900), ("regedit", 0.02, 1700), ("write", 0.01, 900), ("hh", 0.01, 420), ("splwow64", 0.0, 260)]
-        .iter()
-        .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), load: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize, count: 1 })
-        .collect();
+    st.names.insert(r"C:\Program Files\Notes\notes.exe".into(), "Notes".into());
+    // They go by the names of their apps here, so that their icons are found on every computer.
+    st.top = [
+        ("MSEdge", 0.12, 5200, 23),
+        ("Microsoft.Paint_8wekyb3d8bbwe!App", 0.06, 2900, 1),
+        ("Microsoft.Windows.Explorer", 0.02, 1700, 1),
+        ("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", 0.01, 900, 4),
+        ("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", 0.01, 420, 1),
+        ("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", 0.0, 260, 2),
+    ]
+    .iter()
+    .map(|p| os::stats::Process { exe: p.0.into(), load: p.1, memory: p.2 << 20, full: (p.2 == 2900) as usize, count: p.3 })
+    .collect();
     st.top_colours.list(st.top.iter().map(|p| p.exe.as_str()));
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {

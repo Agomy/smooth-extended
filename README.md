@@ -1,12 +1,30 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
-<h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/Agomy/smooth-extended/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<h1 align="center">Smooth Extended</h1>
+<p align="center">Smooth, the shell for Windows 11 with a floating bar of glass islands, and a closer look at what your computer is doing.</p>
+<p align="center"><a href="https://github.com/Agomy/smooth-extended/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a> · <a href="https://github.com/fursonek/smooth">The original Smooth</a></p>
 
-This is Smooth Extended, a fork of [Smooth](https://github.com/fursonek/smooth). What it adds is in the [list of changes](CHANGELOG.md), and its updates come
-from here, not from the original.
+![Dark theme: the panels of the processor, the graphics card and the memory above the bar](docs/images/extended/panels-dark.jpg)
 
-![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
+This is a fork of [Smooth](https://github.com/fursonek/smooth) by fursonek, who made nearly everything you see here. It adds the things below, follows
+the releases of the original, and brings its own updates. If something is wrong here, please check that
+it also happens in the original before you report it there.
+
+## What this fork adds
+
+- **Graphics card:** an island with its load, and a panel with temperature, fan, power, memory, and the programs that use it. Turn it on
+  under *Settings → Bar → Islands*.
+- **Processor:** every core has its own graph, with a line for each of its threads. The list says which program has a thread that cannot go any
+  faster, even while the processor as a whole looks bored.
+- **Memory:** a bar shows in colours which programs take it.
+- **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
+- **Notification area:** programs that were running before Smooth are there too, and their menus open where they should.
+- **Small things:** icons in Start are there while you scroll, and download and upload never share a colour.
+
+![Light theme: the same panels](docs/images/extended/panels-light.jpg)
+
+**Going back to the original:** turn the graphics card island off first. The original does not know it and would put your islands back in their
+first order.
+
+## Smooth itself
 
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
@@ -14,7 +32,9 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > **State: 0.6, early.** It runs, and it is careful with your taskbar, but it is young, so expect
 > rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+![Quick settings, home panel and Start above the bar](docs/images/extended/overview.jpg)
+
+The people who build the original are on [Discord](https://discord.gg/ypYdthMUR6).
 
 ## What it does
 
@@ -46,8 +66,6 @@ Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you w
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 
-![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
-
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
 of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
 its file is, or uninstalls it.
@@ -64,8 +82,6 @@ permission, and a click opens that thread. Off until you switch it on under *Not
 
 **Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
 mode, colour picker, night light, and the icons other programs keep in the notification area.
-
-![Light theme: weather, home panel and Start](docs/images/light.jpg)
 
 Colours follow the wallpaper. There is a dark and a light theme, keyboard control everywhere, names and values for screen readers,
 and no movement when Windows is told to show no animations.
@@ -137,7 +153,7 @@ again. Nothing is installed without that click, and *Settings → About* has a s
 
 ## What it costs
 
-Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
+Measured by the original project with Smooth 0.6.0, without what this fork adds: release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
 
 | | |
 |---|---|
@@ -209,7 +225,7 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
-The film and the banner above are code too: see [`film`](film).
+The pictures above are drawn by the program itself, with made-up data: see [`make.py`](docs/images/extended/make.py).
 
 ## Licence
 
