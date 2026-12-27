@@ -155,12 +155,23 @@ impl PartialEq for Drawn {
     }
 }
 
+/// Cards on top of each other. The front one is painted apart from the rest, so it can come forward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Deck {
+    pub front: Rect,
+    /// The whole pile: here the wheel turns it.
+    pub all: Rect,
+    /// Which card is in front.
+    pub key: u64,
+}
+
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
     pub spots: Vec<Spot>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
+    pub deck: Option<Deck>,
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
@@ -203,6 +214,11 @@ pub enum Kind {
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         Ui { p, st, c: st.pal, out: Out::default(), ctx }
+    }
+    /// For the front card of a deck that was declared before.
+    pub fn with(mut self, deck: Option<Deck>) -> Self {
+        self.out.deck = deck;
+        self
     }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }

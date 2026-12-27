@@ -224,6 +224,13 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// The front card, if `draw` declared a deck. It is painted where it lies on the page.
+pub fn front(ui: &mut Ui, w: &What) {
+    if let (What::Home, Some(d)) = (w, ui.out.deck) {
+        home::front(ui, d.front);
+    }
+}
+
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
 pub fn body(ui: &mut Ui, w: &What) {
     match w {

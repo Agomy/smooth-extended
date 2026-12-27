@@ -9,6 +9,8 @@ those who use Smooth: what they will notice, in plain words.
 
 - While music plays, light around the pill shows how far the song has got. It fills from left to right, in the colour of the album cover or in
   yours. You can turn it off under Settings → Appearance → Song progress around the pill.
+- When several programs have something to play, their cards lie on top of each other like a deck. Turn the wheel over them, or click a card behind or
+  one of the dots, to bring another one to the front. The buttons are for the card in front, and the pill shows the same one.
 
 ## 0.6.0+1
 

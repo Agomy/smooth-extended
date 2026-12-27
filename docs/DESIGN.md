@@ -124,6 +124,11 @@ The light around the pill that shows how far a song has got is a mask that is pa
 (`compose/glow.rs`). Its numbers live in the compositor, so nothing is painted while the song goes on: they are set again when the light would move by about a
 pixel, every one to ten seconds, and not at all when the music is paused or the bar cannot be seen.
 
+Every player that Windows knows is followed, not only the one Windows would control, so turning the deck of music cards shows the next one at once.
+Which card is in front is decided in `core/deck.rs`: the one that was picked, until it is silent and another begins to play, or else the choice of Windows.
+The front card is a layer of its own. When another one comes, the old layer sinks and fades while the new one rises, and the rest of the panel stays as it is.
+A player that does not answer holds up the others for two seconds at most. Browsers report one player however many tabs play.
+
 The memory panel shows what programs really have in the memory, each without what it shares with others, as Task Manager does. What they have reserved is
 often several times that and would not fit into a picture of the whole. All that belongs to no program of the list, Windows and its drivers included, is
 “everything else”. A program keeps its colour as long as it is listed (`core/parts.rs`), and the colours can be told apart with red-green blindness too.
@@ -325,7 +330,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `deck`, `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

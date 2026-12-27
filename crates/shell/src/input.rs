@@ -556,7 +556,7 @@ impl App {
     fn slide_end(&mut self, s: &Slide) {
         // A song is moved once, when the finger lifts.
         if let (Slide::Seek, Some(t)) = (s, &self.st.track) {
-            let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.position));
+            let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.key, t.position));
         }
     }
 
@@ -615,6 +615,19 @@ impl App {
             if steps != 0 {
                 self.turned -= steps * 60;
                 self.volume(steps);
+            }
+            return;
+        }
+        if self.screens[n].surface(slot).is_some_and(|s| s.local(x, y).zip(s.page.out.deck).is_some_and(|((x, y), d)| d.all.contains(x, y))) {
+            self.turned += delta;
+            // One card a notch, however fast it turns: each has to be seen.
+            if self.turned.abs() >= 120 {
+                let by = -self.turned.signum();
+                self.turned = 0;
+                if let Some(key) = self.st.behind(by) {
+                    self.st.pick(key);
+                    self.dirty |= topic::MEDIA;
+                }
             }
             return;
         }

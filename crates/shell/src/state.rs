@@ -4,6 +4,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, AppsOn, Config, Island};
 use smooth_core::date::{minutes, Date};
+use smooth_core::deck;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
@@ -183,6 +184,8 @@ pub enum Act {
     ShowDesktop,
     CloseWindow(isize),
     Media(os::media::Cmd),
+    /// Put the card of this player in front.
+    Front(u64),
     Timer(i64),
     Focus,
     TimerPause,
@@ -354,6 +357,15 @@ pub enum Pill {
     Idle,
 }
 
+/// The picture, ready to be painted, and its colour.
+pub type Cover = (Arc<Pixels>, Rc<Bitmap>, Option<Color>);
+
+/// One player in the deck.
+pub struct Card {
+    pub track: os::media::Track,
+    pub cover: Option<Cover>,
+}
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -379,9 +391,12 @@ pub struct State {
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
 
+    /// Everything that could play, and the one in front of it.
+    pub deck: Vec<Card>,
+    pub picked: Option<u64>,
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
-    pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
+    pub cover: Option<Cover>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub mixer: bool,
@@ -476,6 +491,8 @@ impl State {
             track: None,
             players: vec![],
             cover: None,
+            deck: vec![],
+            picked: None,
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
@@ -642,6 +659,51 @@ impl State {
             Pill::Idle
         }
     }
+    /// The players say what they have.
+    pub fn deal(&mut self, tracks: Vec<os::media::Track>) {
+        let was = self.cards();
+        let mut old = std::mem::take(&mut self.deck);
+        self.deck = tracks
+            .into_iter()
+            .map(|track| {
+                let kept = old.iter_mut().find(|c| c.track.key == track.key).and_then(|c| c.cover.take());
+                let cover = track.cover.as_ref().map(|p| match kept {
+                    Some(k) if Arc::ptr_eq(&k.0, p) => k,
+                    _ => (p.clone(), Bitmap::new(p.w, p.h, p.bgra.clone()), smooth_core::color::accent(&p.rgba())),
+                });
+                Card { track, cover }
+            })
+            .collect();
+        self.picked = deck::keep(&was, &self.cards(), self.picked);
+        self.lay();
+    }
+    fn cards(&self) -> Vec<deck::Card> {
+        self.deck.iter().map(|c| deck::Card { key: c.track.key, playing: c.track.playing, current: c.track.current }).collect()
+    }
+    /// Which card of the deck is in front.
+    pub fn front(&self) -> usize {
+        deck::front(&self.cards(), self.picked).unwrap_or(0)
+    }
+    /// The player whose card lies so many places behind the front one.
+    pub fn behind(&self, by: i32) -> Option<u64> {
+        self.deck.get(deck::turn(self.front(), by, self.deck.len())).map(|c| c.track.key)
+    }
+    pub fn pick(&mut self, key: u64) {
+        // What was done to the front card a moment ago goes behind with it.
+        if let Some(t) = &self.track {
+            if let Some(c) = self.deck.iter_mut().find(|c| c.track.key == t.key) {
+                c.track = t.clone();
+            }
+        }
+        if self.deck.iter().any(|c| c.track.key == key) {
+            self.picked = Some(key);
+        }
+        self.lay();
+    }
+    fn lay(&mut self) {
+        let card = self.deck.get(self.front());
+        (self.track, self.cover) = (card.map(|c| c.track.clone()), card.and_then(|c| c.cover.clone()));
+    }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
@@ -693,6 +755,45 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_front_card_is_the_one_that_is_shown() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let picture = Arc::new(Pixels { w: 1, h: 1, bgra: vec![0, 0, 255, 255] });
+        let at = Instant::now();
+        let track = |key: u64, playing, current| os::media::Track {
+            key,
+            app: format!("app{key}"),
+            title: format!("song{key}"),
+            artist: String::new(),
+            cover: (key == 2).then(|| picture.clone()),
+            playing,
+            position: 0.0,
+            duration: 10.0,
+            at,
+            can_next: false,
+            can_prev: false,
+            can_seek: true,
+            current,
+        };
+        let shown = |st: &State| (st.track.as_ref().map_or(0, |t| t.key), st.cover.is_some());
+        st.deal(vec![track(1, true, true), track(2, true, false)]);
+        assert_eq!((shown(&st), st.behind(1), st.behind(-1)), ((1, false), Some(2), Some(2)));
+        // Paused a moment ago, and its player has not answered yet.
+        st.track.as_mut().unwrap().playing = false;
+        st.pick(2);
+        assert_eq!(shown(&st), (2, true));
+        assert!(!st.deck[0].track.playing);
+        let bitmap = st.cover.clone().unwrap().1;
+        st.deal(vec![track(1, false, true), track(2, true, false)]);
+        assert_eq!(shown(&st), (2, true));
+        assert!(Rc::ptr_eq(&bitmap, &st.cover.as_ref().unwrap().1), "the same picture is not made twice");
+        st.pick(9);
+        assert_eq!(shown(&st), (2, true));
+        st.deal(vec![track(1, false, true)]);
+        assert_eq!((shown(&st), st.behind(1)), ((1, false), Some(1)));
+        st.deal(vec![]);
+        assert_eq!((shown(&st), st.behind(1)), ((0, false), None));
+    }
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

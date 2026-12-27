@@ -146,7 +146,7 @@ impl App {
             }
 
             Act::Media(c) => {
-                if c == media::Cmd::Toggle {
+                if matches!(c, media::Cmd::Toggle(_)) {
                     // Do not wait for the player to answer.
                     if let Some(t) = &mut self.st.track {
                         (t.position, t.at, t.playing) = (t.now(), Instant::now(), !t.playing);
@@ -154,6 +154,10 @@ impl App {
                     }
                 }
                 let _ = self.to.media.send(c);
+            }
+            Act::Front(key) => {
+                self.st.pick(key);
+                self.dirty |= topic::MEDIA;
             }
             Act::Timer(s) => self.timer(s, false),
             Act::Focus => self.timer(self.st.cfg.home.focus_minutes * 60, true),

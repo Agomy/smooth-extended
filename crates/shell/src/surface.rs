@@ -1,7 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_sprite, Ctx, Deck, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
@@ -243,6 +243,7 @@ pub struct Page {
     chrome: Layer,
     size: Rect,
     body: Option<Body>,
+    deck: Option<(Deck, Layer)>,
     hover: Option<Frame>,
     ring: Option<Frame>,
     focus: Option<Frame>,
@@ -272,6 +273,7 @@ impl Page {
             chrome,
             size: Rect::default(),
             body: None,
+            deck: None,
             hover: None,
             ring: None,
             focus: None,
@@ -321,6 +323,7 @@ impl Page {
             out = ui.out;
         })?;
         self.out = out;
+        self.deck(cx, w)?;
         self.parts(cx)?;
         self.sprites(cx)?;
         match self.out.body {
@@ -361,6 +364,53 @@ impl Page {
             self.focus(cx, w, None)?;
         }
         Ok(())
+    }
+
+    /// The front card of a deck. Another one rises to its place while the one before sinks back into the pile.
+    fn deck(&mut self, cx: &Cx, w: &What) -> Result<()> {
+        let (k, kids) = (cx.scale, self.root.Children()?);
+        let Some(d) = self.out.deck else {
+            if let Some((_, l)) = self.deck.take() {
+                self.drop_part(&l.visual);
+            }
+            return Ok(());
+        };
+        let r = px(d.front, k);
+        let same = self.deck.as_ref().is_some_and(|(o, _)| o.key == d.key && px(o.front, k) == r);
+        if !same {
+            let l = cx.gfx.layer()?;
+            l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h, Z: 0.0 })?;
+            glide(&l.visual, r.x, r.y, None)?;
+            kids.InsertAbove(&l.visual, &self.floor()?)?;
+            if let Some((o, was)) = self.deck.take() {
+                let time = cx.motion.popover();
+                if o.key == d.key || time.is_zero() {
+                    self.drop_part(&was.visual);
+                } else {
+                    let (low, small) = (r.y + 9.0 * k, 0.94);
+                    let on = cx.motion.follow();
+                    go(&was.visual, h!("Offset.Y"), None, low, on, Duration::ZERO)?;
+                    scale(&was.visual, None, small, on, Duration::ZERO)?;
+                    fade(&was.visual, None, 0.0, time, Duration::ZERO)?;
+                    self.gone.push((self.root.clone(), was.visual.cast()?, Instant::now() + time));
+                    go(&l.visual, h!("Offset.Y"), on.map(|_| low), r.y, on, Duration::ZERO)?;
+                    scale(&l.visual, on.map(|_| small), 1.0, on, Duration::ZERO)?;
+                    fade(&l.visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+                }
+            }
+            self.deck = Some((d, l));
+        }
+        let page = rect(-d.front.x, -d.front.y, self.size.w / k, self.size.h / k);
+        let (at, l) = self.deck.as_mut().unwrap();
+        *at = d;
+        l.paint(d.front.w, d.front.h, k, |p| p.inner(page, |p| views::front(&mut Ui::new(p, cx.st, cx.ctx).with(Some(d)), w)))
+    }
+    /// The topmost of what is painted: lights and frames lie on it.
+    fn floor(&self) -> Result<Visual> {
+        match &self.deck {
+            Some((_, l)) => l.visual.cast(),
+            None => self.chrome.visual.cast(),
+        }
     }
 
     fn parts(&mut self, cx: &Cx) -> Result<()> {
@@ -601,7 +651,7 @@ impl Page {
         // Above what is painted, below what moves.
         let (host, above, x, y): (_, Visual, _, _) = match (p, &self.body) {
             (Place::Body(_), Some(b)) => (b.scroller.clone(), b.hover.visual.cast()?, x - b.area.x, y - b.area.y + b.scroll),
-            _ => (self.root.clone(), self.chrome.visual.cast()?, x, y),
+            _ => (self.root.clone(), self.floor()?, x, y),
         };
         let v = play::bloom(cx.gfx, px(r, k), q * k, (x * k, y * k), light, time)?;
         host.Children()?.InsertAbove(&v, &above)?;
@@ -682,7 +732,7 @@ impl Page {
             Some((Place::Chrome(_), r, q)) => {
                 if self.hover.is_none() {
                     let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal.glow)?;
-                    self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
+                    self.root.Children()?.InsertAbove(&f.visual, &self.floor()?)?;
                     self.hover = Some(f);
                 }
                 let f = self.hover.as_ref().unwrap();

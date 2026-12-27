@@ -138,6 +138,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "deck" => {
+            let t = st.track.clone().unwrap();
+            st.apps[0].name = "Notes".into();
+            st.deal(vec![
+                t.clone(),
+                os::media::Track { key: 2, app: "Notes".into(), title: "Building a timber frame".into(), artist: "Workshop".into(), cover: None, current: false, ..t.clone() },
+                os::media::Track { key: 3, app: "Podcasts".into(), title: "Episode 12".into(), artist: String::new(), cover: None, playing: false, current: false, ..t },
+            ]);
+            What::Home
+        }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)
@@ -340,6 +350,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                     p.inner(rect(0.0, 0.0, r.w, r.h), |p| {
                         let mut ui = Ui::new(p, &st, ctx);
                         views::draw(&mut ui, &what);
+                        views::front(&mut Ui::new(ui.p, &st, ctx).with(ui.out.deck), &what);
                         out = ui.out;
                     });
                     if let Some((a, h)) = out.body {
@@ -413,6 +424,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
         views::draw(&mut ui, w);
+        views::front(&mut Ui::new(ui.p, st, ctx).with(ui.out.deck), w);
         out = ui.out;
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
@@ -573,13 +585,12 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }
     }
     let cover = Arc::new(Pixels { w: 96, h: 96, bgra: cover });
-    let tint = smooth_core::color::accent(&cover.rgba());
-    st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), tint));
-    st.track = Some(os::media::Track {
+    let track = os::media::Track {
+        key: 1,
         app: "MSEdge".into(),
         title: "Northern Lights".into(),
         artist: "The Quiet Hours".into(),
-        cover: Some(cover),
+        cover: Some(cover.clone()),
         playing: true,
         position: 83.0,
         duration: 214.0,
@@ -587,8 +598,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         can_next: true,
         can_prev: true,
         can_seek: true,
-        sources: 2,
-    });
+        current: true,
+    };
+    st.deal(vec![track]);
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {

@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color};
+use super::bar::{greeting, music_color, tint};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -11,6 +11,21 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// The music card, and how far each of those behind it looks out.
+const CARD: f32 = 116.0;
+const EDGE: f32 = 7.0;
+const DOTS: f32 = 16.0;
+/// More than two behind the front one only add dots.
+fn edges(st: &State) -> usize {
+    st.deck.len().saturating_sub(1).min(2)
+}
+/// What the deck needs below its front card.
+fn pile(st: &State) -> f32 {
+    match edges(st) {
+        0 => 0.0,
+        n => n as f32 * EDGE + DOTS,
+    }
+}
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -42,7 +57,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
-        y += 116.0 + 10.0;
+        y += CARD + pile(st) + 10.0;
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -79,7 +94,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
-        media(ui, a.cut_top(116.0));
+        media(ui, a.cut_top(CARD + pile(st)));
         a.cut_top(10.0);
     }
     if h.timer {
@@ -141,7 +156,59 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
     Some(Act::Launch(st.apps[idx].id.clone()))
 }
 
+/// What a player is called.
+fn player_name(st: &State, source: &str) -> String {
+    match player_target(st, source) {
+        Some(Act::App(id) | Act::Launch(id)) => st.app_name(&id),
+        // `Publisher.Name_hash!App`
+        _ => st.app_name(source.rsplit('!').next().unwrap_or(source)),
+    }
+}
+
 fn media(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    if st.deck.len() < 2 {
+        return front(ui, r);
+    }
+    let mut a = r;
+    let card = a.cut_top(CARD);
+    let label = |i: usize| {
+        let t = &st.deck[i].track;
+        format!("{}: {}", player_name(st, &t.app), t.title)
+    };
+    let at = st.front();
+    // From back to front, each a little narrower than the one before it.
+    for n in (1..=edges(st)).rev() {
+        let i = smooth_core::deck::turn(at, n as i32, st.deck.len());
+        let tint = tint(st, st.deck[i].cover.as_ref());
+        let shown = rect(card.x, card.bottom() + (n - 1) as f32 * EDGE + 2.0, card.w, EDGE - 2.0);
+        let inset = n as f32 * 12.0;
+        ui.p.clip(shown);
+        ui.p.fill(rect(card.x + inset, card.y, card.w - 2.0 * inset, CARD + n as f32 * EDGE), 18.0, tint.alpha(0.42 - 0.12 * n as f32));
+        ui.p.unclip();
+        let s = ui.spot(rect(card.x + inset, shown.y - 2.0, card.w - 2.0 * inset, EDGE), &label(i), 0.0, Act::Front(st.deck[i].track.key));
+        s.glow = None;
+        s.tip = Some(s.label.clone());
+        a.cut_top(EDGE);
+    }
+    let step = 14.0f32.min(a.w / st.deck.len() as f32);
+    let mut dots = a.cut_top(DOTS).center(step * st.deck.len() as f32, DOTS);
+    for (i, other) in st.deck.iter().enumerate() {
+        let cell = dots.cut_left(step);
+        let on = i == at;
+        ui.p.circle(cell.cx(), cell.cy() + 2.0, if on { 3.2 } else { 2.6 }, if on { c.text } else { c.faint });
+        let s = ui.spot(cell, &label(i), DOTS / 2.0, Act::Front(other.track.key));
+        s.role = Role::Radio(on);
+        s.tip = Some(s.label.clone());
+    }
+    ui.out.deck = st.track.as_ref().map(|t| Deck { front: card, all: r, key: t.key });
+    // Here it only says what can be clicked.
+    ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
+    front(ui, card);
+    ui.p.unclip();
+}
+
+pub(super) fn front(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
@@ -161,12 +228,12 @@ fn media(ui: &mut Ui, r: Rect) {
         s.detail = t.title.clone();
     }
     a.cut_left(14.0);
-    let mut top = a.cut_top(40.0);
-    if t.sources > 1 {
-        let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
+    let top = a.cut_top(40.0);
+    let mut artist = if t.artist.is_empty() { tr("Unknown artist").to_string() } else { t.artist.clone() };
+    if st.deck.len() > 1 {
+        artist = format!("{artist} · {}", player_name(st, &t.app));
     }
-    let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
+    let artist = artist.as_str();
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     if let Some(act) = open {
@@ -195,7 +262,7 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.right(&countdown(t.duration as i64), keys.cut_right(w), 11.5, 400, c.dim);
     }
     use smooth_platform::media::Cmd;
-    transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+    transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev(t.key)), Some(Cmd::Toggle(t.key)), t.can_next.then_some(Cmd::Next(t.key)));
 }
 
 pub(super) fn transport_keys(
