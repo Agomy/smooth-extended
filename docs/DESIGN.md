@@ -279,6 +279,9 @@ process means nothing. An app counts as gone when its entry is, and only then do
 `shell/update.rs` does it, `core/release.rs` reads what GitHub says. Smooth looks for a new version 40 seconds after it starts and every six hours, and tells about each
 version once. It never installs anything by itself.
 
+This is a fork, so it looks for releases of the fork: one of the original would take away what was added. `0.6.0+2` is the second release here that is
+built on 0.6.0 of the original. It is higher than `0.6.0+1` and lower than `0.6.1`.
+
 A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `smooth.exe` in this repository with a
 SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
 against somebody who can publish releases here; that would take a signature.

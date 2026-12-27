@@ -50,6 +50,9 @@ The command names the texts that were cut.
 
 ## Making a release
 
+In this fork the version is that of the original it is built on, a plus, and a number that counts up: `0.6.0+1`, `0.6.0+2`, and `0.7.0+1` after the original's 0.7.0
+was merged.
+
 1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.

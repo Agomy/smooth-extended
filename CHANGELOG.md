@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.0+1
+
+The first release of Smooth Extended, built on Smooth 0.6.0. From now on updates come from here.
+
+### New
+
+- A graphics card on the bar: how busy it is, its temperature, fan, power and memory, and which programs use it. Turn it on under
+  Settings → Bar → Islands. Turn it off again before you go back to the original Smooth, which does not know it and would put the
+  islands back in their first order.
+- The processor's panel shows every core, with a line for each of its threads, and which programs have a thread that cannot go any faster.
+- The memory panel shows in colours which programs take the memory.
+- Click a program in these lists to bring its window forward. Right-click to close it, to find its file, or to end it.
+
+### Fixed
+
+- Icons of programs that were running before Smooth no longer stay away from the notification area.
+- Menus of tray icons open in the right place and are not hidden behind the panel, which stays open for them.
+- The icons in Start are there when you scroll.
+- Download and upload no longer have the same colour when the accent is green.
+
 ## 0.6.0
 
 ### New
