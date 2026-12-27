@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
+use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation, SystemProcessorPerformanceInformation, SYSTEM_INFORMATION_CLASS};
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::Storage::FileSystem::*;
@@ -10,6 +11,7 @@ use windows::Win32::System::Ioctl::*;
 use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
+use windows::Win32::System::WindowsProgramming::{SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION, SYSTEM_PROCESS_INFORMATION, SYSTEM_THREAD_INFORMATION};
 use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -21,10 +23,25 @@ pub struct Disk {
     /// How much of the time the drive it is on was at work, 0–1.
     pub busy: f32,
 }
+/// The load of the threads of a core, 0–1. Some cores have only one.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Core {
+    pub first: f32,
+    pub second: Option<f32>,
+}
+impl Core {
+    /// A core is as busy as the busier one of its threads: the mean would make one that has no time left look half idle.
+    pub fn load(&self) -> f32 {
+        self.second.map_or(self.first, |s| s.max(self.first))
+    }
+}
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    pub cores: Vec<Core>,
+    /// How many threads the processor runs at once.
+    pub threads: usize,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -37,17 +54,24 @@ pub struct Process {
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
+    /// How many of its threads have a thread of the processor to themselves, and could use more.
+    pub full: usize,
 }
 
 #[derive(Default)]
 pub struct Sampler {
     cpu: (u64, u64),
+    /// Idle time and clock of each thread of the processor, and which of them make up a core.
+    logical: Vec<(i64, i64)>,
+    cores: Vec<u64>,
     net: Option<(u64, u64, Instant)>,
     /// Idle time and clock of each drive, by its number.
     drives: HashMap<u32, (i64, i64)>,
     /// `(creation_time, kernel + user)` per PID for `top()`.
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
+    /// The same for each thread of the programs, by its number.
+    per_thread: HashMap<usize, (i64, i64)>,
     top_at: Option<Instant>,
 }
 
@@ -63,12 +87,105 @@ fn cpu_times() -> (u64, u64) {
     (ft(i), ft(k) + ft(u))
 }
 
+/// Ask Windows for a list of any length. It is made of parts that begin at multiples of 8.
+/// The loads are only given to a buffer that holds a whole number of them, 48 bytes each.
+fn list(what: SYSTEM_INFORMATION_CLASS) -> Vec<u64> {
+    let (mut b, mut n) = (vec![0u64; 6 * 100], 0u32);
+    for _ in 0..8 {
+        let r = unsafe { NtQuerySystemInformation(what, b.as_mut_ptr() as _, (b.len() * 8) as u32, &mut n) };
+        if r.is_ok() {
+            b.truncate(n as usize / 8);
+            return b;
+        }
+        if r != STATUS_INFO_LENGTH_MISMATCH {
+            break;
+        }
+        // It may have grown by the next time.
+        b = vec![0; (n as usize / 8 + 8192).next_multiple_of(6)];
+    }
+    vec![]
+}
+fn read<T: Copy>(b: &[u64], at: usize) -> Option<T> {
+    // Every bit pattern is fine for what is read here: numbers and pointers nobody follows.
+    (at + size_of::<T>() <= size_of_val(b)).then(|| unsafe { (b.as_ptr() as *const u8).add(at).cast::<T>().read_unaligned() })
+}
+/// Idle time and clock of each thread of the processor.
+fn logical() -> Vec<(i64, i64)> {
+    let b = list(SystemProcessorPerformanceInformation);
+    let one = |i| read::<SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>(&b, i * size_of::<SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>());
+    (0..).map_while(one).map(|p| (p.IdleTime, p.KernelTime + p.UserTime)).collect()
+}
+/// Which threads of the processor make up a core, as bits.
+fn cores() -> Vec<u64> {
+    let (mut n, mut out) = (0u32, vec![]);
+    unsafe {
+        let _ = GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut n);
+        let mut b = vec![0u64; n as usize / 8 + 1];
+        if GetLogicalProcessorInformationEx(RelationProcessorCore, Some(b.as_mut_ptr() as _), &mut n).is_err() {
+            return out;
+        }
+        let mut at = 0;
+        while at < n as usize {
+            // Not read as a whole: the last one may be shorter than its type.
+            let Some(size) = read::<u32>(&b, at + std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Size)).filter(|s| *s > 0) else { break };
+            let mask = std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous) + std::mem::offset_of!(PROCESSOR_RELATIONSHIP, GroupMask);
+            if let Some(g) = read::<GROUP_AFFINITY>(&b, at + mask).filter(|g| g.Group == 0) {
+                out.push(g.Mask as u64);
+            }
+            at += size as usize;
+        }
+    }
+    out
+}
+/// The load of each core, by its threads.
+fn per_core(cores: &[u64], logical: &[f32]) -> Vec<Core> {
+    let of = |m: &u64| {
+        let mut l = logical.iter().take(64).enumerate().filter(|(i, _)| m >> i & 1 == 1).map(|l| *l.1);
+        Some(Core { first: l.next()?, second: l.next() })
+    };
+    let v: Vec<Core> = cores.iter().filter_map(of).collect();
+    if v.is_empty() {
+        logical.iter().map(|l| Core { first: *l, second: None }).collect()
+    } else {
+        v
+    }
+}
+/// `(creation time, time worked)` of every thread, by its number, with the process it belongs to.
+fn threads() -> Vec<(usize, u32, (i64, i64))> {
+    let b = list(SystemProcessInformation);
+    let (mut out, mut at) = (Vec::with_capacity(8192), 0);
+    while let Some(p) = read::<SYSTEM_PROCESS_INFORMATION>(&b, at) {
+        let pid = p.UniqueProcessId.0 as usize as u32;
+        for i in 0..p.NumberOfThreads as usize {
+            let Some(t) = read::<SYSTEM_THREAD_INFORMATION>(&b, at + size_of::<SYSTEM_PROCESS_INFORMATION>() + i * size_of::<SYSTEM_THREAD_INFORMATION>()) else { break };
+            // Kernel, user and creation time.
+            let [k, u, made] = t.Reserved1;
+            out.push((t.ClientId.UniqueThread.0 as usize, pid, (made, k + u)));
+        }
+        if p.NextEntryOffset == 0 {
+            break;
+        }
+        at += p.NextEntryOffset as usize;
+    }
+    out
+}
+/// Has a thread worked nearly all of the time `dt`?
+fn full(old: Option<&(i64, i64)>, now: (i64, i64), dt: i64) -> bool {
+    old.is_some_and(|o| o.0 == now.0 && dt > 0 && (now.1 - o.1) as f64 / dt as f64 > 0.9)
+}
+
 impl Sampler {
     pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
         self.cpu = (idle, total);
+        let now = logical();
+        let loads: Vec<f32> = now.iter().enumerate().map(|(i, n)| self.logical.get(i).map_or(0.0, |was| busy(*was, *n))).collect();
+        self.logical = now;
+        if self.cores.is_empty() {
+            self.cores = self::cores();
+        }
         let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
@@ -87,7 +204,16 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        Stats {
+            cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
+            cores: per_core(&self.cores, &loads),
+            threads: loads.len(),
+            mem_used: m.ullTotalPhys - m.ullAvailPhys,
+            mem_total: m.ullTotalPhys,
+            disks: list,
+            down,
+            up,
+        }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -105,6 +231,7 @@ impl Sampler {
     /// Drop cached per-process timings so reopening the widget starts fresh.
     pub fn clear_top(&mut self) {
         self.per_process.clear();
+        self.per_thread = Default::default();
         self.process_total = 0;
         self.top_at = None;
     }
@@ -116,7 +243,18 @@ impl Sampler {
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
             self.clear_top();
         }
-        let mut by_exe: HashMap<String, (f32, u64)> = HashMap::new();
+        let mut by_exe: HashMap<String, (f32, u64, usize)> = HashMap::new();
+        let mut busy_threads: HashMap<u32, usize> = HashMap::new();
+        if !by_memory {
+            let past = now.saturating_duration_since(self.top_at.unwrap_or(now)).as_nanos() as i64 / 100;
+            let all = threads();
+            for (id, pid, t) in &all {
+                if full(self.per_thread.get(id), *t, past) {
+                    *busy_threads.entry(*pid).or_default() += 1;
+                }
+            }
+            self.per_thread = all.into_iter().map(|t| (t.0, t.2)).collect();
+        }
         let mut seen = HashMap::with_capacity(self.per_process.len());
         let (_, total) = cpu_times();
         let dt = total.saturating_sub(self.process_total).max(1);
@@ -139,9 +277,10 @@ impl Sampler {
                     let cpu = process_cpu(self.per_process.get(&pid).copied(), created, used, dt);
                     seen.insert(pid, (created, used));
                     if !exe.is_empty() {
-                        let entry = by_exe.entry(exe).or_insert((0.0, 0));
+                        let entry = by_exe.entry(exe).or_default();
                         entry.0 += cpu;
                         entry.1 += c.PrivateUsage as u64;
+                        entry.2 += busy_threads.get(&pid).copied().unwrap_or(0);
                     }
                 }
                 more = Process32NextW(s, &mut e).is_ok();
@@ -151,7 +290,7 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory))| Process { exe, cpu, memory }).collect();
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full))| Process { exe, cpu, memory, full }).collect();
         if by_memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         } else {
@@ -244,6 +383,41 @@ mod tests {
         assert_eq!(busy((10, 100), (10, 100)), 0.0);
         // After a drive was taken out and another has its number.
         assert_eq!(busy((500, 900), (1, 2)), 0.0);
+    }
+    #[test]
+    fn a_core_is_as_busy_as_the_busier_of_its_threads() {
+        let core = |first, second| Core { first, second };
+        assert_eq!(per_core(&[0b0011, 0b1100], &[1.0, 0.0, 0.2, 0.3]), [core(1.0, Some(0.0)), core(0.2, Some(0.3))]);
+        assert_eq!(per_core(&[0b011, 0b100, 0b1000], &[0.5, 0.25, 0.1]), [core(0.5, Some(0.25)), core(0.1, None)], "one that is not there does not count");
+        assert_eq!(per_core(&[], &[0.5, 0.25]), [core(0.5, None), core(0.25, None)]);
+        assert_eq!((core(0.2, Some(0.3)).load(), core(0.2, None).load()), (0.3, 0.2));
+    }
+    #[test]
+    fn a_thread_at_its_limit_is_found() {
+        assert!(full(Some(&(5, 100)), (5, 195), 100));
+        assert!(!full(Some(&(5, 100)), (5, 150), 100));
+        assert!(!full(Some(&(4, 0)), (5, 195), 100), "another thread that got the number");
+        assert!(!full(None, (5, 195), 100));
+        // One that works all the time, in this very process.
+        let mut s = Sampler::default();
+        s.top(1000, false);
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(400) {
+            std::hint::spin_loop();
+        }
+        let me = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
+        let all = s.top(1000, false);
+        let p = all.iter().find(|p| p.exe.to_lowercase() == me).unwrap();
+        assert!(p.cpu > 0.0 && threads().iter().any(|t| t.1 == std::process::id()));
+    }
+    #[test]
+    fn every_core_is_read() {
+        let mut s = Sampler::default();
+        s.sample(false, false);
+        std::thread::sleep(Duration::from_millis(100));
+        let v = s.sample(false, false);
+        assert!(!v.cores.is_empty() && v.cores.len() <= v.threads);
+        assert!(v.cores.iter().all(|c| (0.0..=1.0).contains(&c.load())));
     }
     #[test]
     fn process_cpu_ignores_reused_pids_and_clears_state() {

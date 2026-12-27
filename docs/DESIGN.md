@@ -115,6 +115,11 @@ Four things learned the hard way:
 
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages.
 
+The processor's panel shows the load of each core, with a curve for each of its threads, and how much of the processor each program uses, but not which program is on which core. Only the
+kernel's own log knows that, and it is for administrators. The core a thread would prefer says nothing: threads were there 1% of the time at most. And
+Windows moves them around, a thread with a load of 30% over some ten cores in a second. What helps instead is whether a program has a thread that cannot
+go any faster. For that all threads are read, which takes 8 ms for 9,500 of them, and only while the panel is open.
+
 ## Keys
 
 The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did

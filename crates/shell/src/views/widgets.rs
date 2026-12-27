@@ -8,6 +8,7 @@ use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
+use smooth_platform::stats::Core;
 use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
@@ -27,7 +28,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + cores_height(st) + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
@@ -87,6 +89,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 h.insert(0, 0.0);
             }
             ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
+            cores(ui, a.cut_top(cores_height(st)));
             top(ui, a, false);
         }
         Island::Network => {
@@ -180,6 +183,83 @@ fn share(v: f32) -> String {
     let s = if p < 9.95 { format!("{p:.1}") } else { format!("{p:.0}") };
     smooth_core::i18n::percent(if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
+/// How many cores stand side by side, and how high each is. Of many there is only the curve.
+fn cores_grid(n: usize) -> (usize, f32) {
+    match n {
+        0..=16 => (4, 42.0),
+        17..=32 => (8, 26.0),
+        _ => (12, 18.0),
+    }
+}
+/// The colours of the two curves are explained only where there are two.
+fn cores_legend(st: &State) -> f32 {
+    let two = st.cores.iter().any(|c| c.back().is_some_and(|c| c.second.is_some()));
+    if two {
+        22.0
+    } else {
+        0.0
+    }
+}
+fn cores_height(st: &State) -> f32 {
+    let n = st.cores.len();
+    let (cols, h) = cores_grid(n);
+    match n.div_ceil(cols) {
+        0 => 0.0,
+        rows => cores_legend(st) + rows as f32 * (h + 6.0) + 6.0,
+    }
+}
+/// A small curve for each thread of each core. They keep their colours under load, or they could not be told apart; only the number turns red.
+fn cores(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let (cols, h) = cores_grid(st.cores.len());
+    let mut legend = a.cut_top(cores_legend(st));
+    if legend.h > 0.0 {
+        legend = rect(legend.x + 4.0, legend.y, legend.w - 4.0, 16.0);
+        for (n, col) in [("1", c.accent), ("2", c.second())] {
+            let s = tr("Thread {}").replace("{}", n);
+            let r = legend.cut_left(ui.p.measure(&s, 11.0, 400) + 26.0);
+            ui.p.circle(r.x + 4.0, r.cy(), 3.0, col);
+            ui.text(&s, rect(r.x + 12.0, r.y, r.w - 12.0, r.h), 11.0, 400, c.dim);
+        }
+    }
+    for (n, row) in st.cores.chunks(cols).enumerate() {
+        let places = a.cut_top(h).columns(cols, 6.0);
+        a.cut_top(6.0);
+        for (i, (r, all)) in places.into_iter().zip(row).enumerate() {
+            let now = all.back().copied().unwrap_or_default();
+            ui.p.fill(r, 8.0, c.card);
+            let past = |of: fn(&Core) -> f32| {
+                let mut v = vec![0.0; 60usize.saturating_sub(all.len())];
+                v.extend(all.iter().map(of));
+                v
+            };
+            let mut curve = r.inset(6.0, 5.0);
+            if cols == 4 {
+                curve.cut_top(12.0);
+            }
+            ui.p.chart(curve, &past(|c| c.first), 1.3, c.accent, true);
+            if now.second.is_some() {
+                ui.p.chart(curve, &past(|c| c.second.unwrap_or(0.0)), 1.1, c.second(), false);
+            }
+            if cols == 4 {
+                let t = rect(r.x + 7.0, r.y + 3.0, r.w - 14.0, 13.0);
+                ui.text(&(n * cols + i + 1).to_string(), t, 9.5, 600, c.faint);
+                let v = now.load();
+                ui.right(&percent(v), t, 9.5, 600, if v > 0.8 { load_color(&c, v) } else { c.dim });
+            }
+        }
+    }
+}
+/// A number with one digit after the point.
+fn tenths(v: f32) -> String {
+    let s = format!("{v:.1}");
+    if smooth_core::i18n::decimal_comma() {
+        s.replace('.', ",")
+    } else {
+        s
+    }
+}
+
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     let (st, c) = (ui.st, ui.c);
     ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
@@ -189,6 +269,17 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
         ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
+        // The share of the whole processor says little about a program that cannot spread its work.
+        let used = p.cpu * st.stats.threads as f32;
+        if !memory && (used >= 0.95 || p.full > 0) {
+            let mut low = rect(r.x, r.y + 19.0, r.w, 15.0);
+            r = rect(r.x, r.y + 2.0, r.w, 18.0);
+            let s = tr("{} of {} threads").replacen("{}", &tenths(used), 1).replacen("{}", &st.stats.threads.to_string(), 1);
+            ui.text(&s, low.cut_left(ui.p.measure(&s, 11.0, 400) + 8.0), 11.0, 400, c.dim);
+            if p.full > 0 {
+                ui.text(&tr("{} at the limit").replace("{}", &p.full.to_string()), low, 11.0, 600, c.warn);
+            }
+        }
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
     }
 }

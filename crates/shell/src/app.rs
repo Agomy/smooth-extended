@@ -1006,6 +1006,15 @@ impl App {
             }
             Msg::Stats(s, top) => {
                 st.cpu.push_back(s.cpu);
+                if st.cores.len() != s.cores.len() {
+                    st.cores = vec![Default::default(); s.cores.len()];
+                }
+                for (all, v) in st.cores.iter_mut().zip(&s.cores) {
+                    all.push_back(*v);
+                    while all.len() > 60 {
+                        all.pop_front();
+                    }
+                }
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
