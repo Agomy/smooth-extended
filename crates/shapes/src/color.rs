@@ -203,6 +203,17 @@ impl Palette {
             }
         }
     }
+    /// For a second line next to one in the accent colour: green, or blue where the accent is a green itself.
+    pub fn second(&self) -> Color {
+        let ((a, s, _), (b, ..)) = (self.accent.hsl(), self.good.hsl());
+        if s < 0.15 || (a - b).abs() > 45.0 {
+            self.good
+        } else if self.dark {
+            rgb(0x60a5fa)
+        } else {
+            rgb(0x2563eb)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -232,6 +243,21 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn a_second_line_never_looks_like_the_first() {
+        for dark in [true, false] {
+            let p = |c| Palette::new(dark, c, 0.7);
+            for h in (0..360).step_by(5) {
+                let p = p(vivid(Color::from_hsl(h as f32, 0.9, 0.4)));
+                let d = (p.accent.hsl().0 - p.second().hsl().0).abs();
+                assert!(d.min(360.0 - d) > 25.0, "hue {h} dark {dark}: {d}");
+            }
+            assert_ne!(p(rgb(0x4ade80)).second(), p(rgb(0x4ade80)).good);
+            for c in [0x7aa2f7, 0xfacc15, 0xf472b6, 0x808080] {
+                assert_eq!(p(rgb(c)).second(), p(rgb(c)).good, "only a green gives way");
+            }
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {
