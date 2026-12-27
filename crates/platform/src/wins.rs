@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
@@ -179,7 +180,7 @@ pub fn foreground() -> isize {
 /// Does the program in front show a menu? `known` are the windows on the taskbar, which are none.
 pub fn menu_of(process: u32, known: impl Fn(isize) -> bool) -> bool {
     let h = foreground();
-    if process == 0 || pid(hwnd(h)) != process {
+    if process == 0 || !belongs(h, process) {
         return false;
     }
     unsafe {
@@ -188,6 +189,33 @@ pub fn menu_of(process: u32, known: impl Fn(isize) -> bool) -> bool {
         let open = GetGUIThreadInfo(GetWindowThreadProcessId(hwnd(h), None), &mut i).is_ok() && (i.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)).0 != 0;
         open || !known(h) && IsWindowVisible(hwnd(h)).as_bool() && !IsIconic(hwnd(h)).as_bool()
     }
+}
+/// Is it a window of this process? Some programs leave their menus to a helper they have started, like Steam to
+/// `steamwebhelper.exe`. An ordinary window of the helper is not counted: that is a program of its own.
+pub fn belongs(h: isize, process: u32) -> bool {
+    let p = pid(hwnd(h));
+    p == process || p != 0 && !on_taskbar(hwnd(h)) && started_by(p) == Some(process)
+}
+fn started_by(process: u32) -> Option<u32> {
+    unsafe {
+        let s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more && e.th32ProcessID != process {
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+        more.then_some(e.th32ParentProcessID)
+    }
+}
+/// Can it be seen, but only below what is always on top, as our bar is?
+pub fn under_topmost(h: isize) -> bool {
+    let w = hwnd(h);
+    unsafe { IsWindowVisible(w).as_bool() && !IsIconic(w).as_bool() && GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 }
+}
+/// Would the taskbar show it?
+pub fn ordinary(h: isize) -> bool {
+    on_taskbar(hwnd(h))
 }
 /// The window itself, or the main one if it is a dialog of it.
 pub fn root_owner(h: isize) -> isize {
@@ -572,7 +600,7 @@ pub fn watch(post: Post<Change>) {
             }
             EVENT_OBJECT_SHOW => {
                 match class(h).as_str() {
-                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
+                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => crate::tray::look(),
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
                     _ => return,
                 }

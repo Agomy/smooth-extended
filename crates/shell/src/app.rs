@@ -90,6 +90,9 @@ struct TrayMenu {
     pid: u32,
     input: isize,
     focus: MenuFocus,
+    /// Windows that were already open, and whether the bar is below the menu.
+    before: Vec<isize>,
+    lowered: bool,
 }
 
 /// After this many failures the taskbar comes back while we keep trying.
@@ -1351,6 +1354,10 @@ impl App {
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }
+        if let Some(s) = self.screens.iter().find(|s| s.m.primary) {
+            let (l, t, r, b) = s.area(&self.st);
+            tray::place((l, t, r - l, b - t));
+        }
     }
 
     pub fn refresh_apps(&mut self) {
@@ -1888,7 +1895,9 @@ impl App {
         if panel && wins::foreground() != input {
             win::focus(input);
         }
-        self.tray_menu = Some(TrayMenu { window, pid, input, focus: MenuFocus::Waiting });
+        self.clear_tray_menu();
+        let before = self.st.wins.iter().filter(|w| !w.minimized).map(|w| w.hwnd).collect();
+        self.tray_menu = Some(TrayMenu { window, pid, input, focus: MenuFocus::Waiting, before, lowered: false });
         // On the bar nothing waits to be closed, so a slow program may take its time.
         self.later(Tick::TrayMenu, if panel { 500 } else { 3000 });
     }
@@ -1904,8 +1913,34 @@ impl App {
         self.tray_menu.as_ref().is_some_and(|m| matches!(m.focus, MenuFocus::Waiting) || wins::menu_of(m.pid, |h| self.st.wins.iter().any(|w| w.hwnd == h)))
     }
     fn clear_tray_menu(&mut self) {
-        self.tray_menu = None;
+        if let Some(s) = self.tray_menu.take().filter(|m| m.lowered).and_then(|m| self.screens.iter().find(|s| s.input == m.input)) {
+            s.raise();
+        }
         self.cancel(Tick::TrayMenu);
+    }
+    /// The bar and its panels are always on top, but not everything that opens from an icon is.
+    fn make_way(&mut self, front: isize) {
+        let Some(menu) = &mut self.tray_menu else { return };
+        match tray_menu::make_way(wins::under_topmost(front), wins::ordinary(front), menu.before.contains(&front)) {
+            tray_menu::Yield::Stay => {
+                if std::mem::take(&mut menu.lowered) {
+                    if let Some(s) = self.screens.iter().find(|s| s.input == menu.input) {
+                        s.raise();
+                    }
+                }
+            }
+            tray_menu::Yield::Below => {
+                menu.lowered = true;
+                if let Some(s) = self.screens.iter().find(|s| s.input == menu.input) {
+                    s.lower(front);
+                }
+            }
+            tray_menu::Yield::Close => {
+                if self.tray_in_panel() {
+                    self.close(false);
+                }
+            }
+        }
     }
 
     fn tray_foreground(&mut self, settled: bool) {
@@ -1913,7 +1948,7 @@ impl App {
         let front = wins::foreground();
         let foreground = if front == menu.input {
             Foreground::Panel
-        } else if wins::pid(util::hwnd(front)) == menu.pid {
+        } else if wins::belongs(front, menu.pid) {
             Foreground::Owner
         } else {
             Foreground::Elsewhere
@@ -1923,6 +1958,11 @@ impl App {
             tray_menu::Action::TrackOwner => {
                 menu.focus = MenuFocus::App;
                 self.cancel(Tick::TrayMenu);
+                // Some come to the front first and show themselves a moment later.
+                if !settled {
+                    self.later(Tick::TrayMenu, 200);
+                }
+                self.make_way(front);
             }
             tray_menu::Action::WaitForExit => self.later(Tick::TrayMenu, 120),
             tray_menu::Action::Clear => self.clear_tray_menu(),

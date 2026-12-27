@@ -928,6 +928,13 @@ impl Overlay {
             win::raise(self.input);
         }
     }
+    /// Go right below a window that is not always on top, until `raise`.
+    pub fn lower(&self, under: isize) {
+        if self.side != Side::Gone {
+            win::below(self.input, under);
+            win::below(self.show, self.input);
+        }
+    }
 }
 
 impl Drop for Overlay {

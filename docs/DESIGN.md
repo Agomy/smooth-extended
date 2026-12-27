@@ -208,6 +208,18 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+Programs that already run are asked for their icons with `TaskbarCreated`. If Explorer's window comes to the front just then, the answers go
+to it alone, and asking all programs at once is what brings it there. So a second round follows after 5 seconds in which they are asked one by
+one, 50 ms apart. Smooth looks every 50 ms who is in front meanwhile, every 2 seconds later, and at once when Explorer shows its taskbar.
+Whenever Explorer was in front there is another round, at most every 10 seconds, only for programs without an icon.
+
+Some programs look up where the window `Shell_TrayWnd` is and open their menu there, so ours has the place of the bar on the main screen,
+though it is never shown.
+
+A menu may belong to a helper of the program, as Steam's does, so windows of processes it has started count as its own unless they are on the
+taskbar. A menu that is not always on top would be hidden by the bar, so the bar goes below it until it is gone. For a new ordinary window the
+panel closes.
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in

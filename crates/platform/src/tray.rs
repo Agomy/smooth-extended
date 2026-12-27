@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -253,13 +254,70 @@ impl Restart {
     }
 }
 
+/// When to ask programs for their icons. Once is not enough: Explorer may come to the front just then and get the answers.
+struct Asking {
+    since: Instant,
+    last: Instant,
+    next: Option<Instant>,
+    /// Still to be asked in this round.
+    queue: Vec<(u32, Vec<isize>)>,
+}
+impl Asking {
+    /// The first round was just sent; there is always a second one.
+    fn new(now: Instant) -> Asking {
+        Asking { since: now, last: now, next: Some(now + AGAIN), queue: vec![] }
+    }
+    /// Explorer was in front, so icons may have gone to it alone. Ask again soon, but never in quick succession:
+    /// if the two keep changing places, programs must not be asked all the time.
+    fn overtaken(&mut self, now: Instant) {
+        let at = (now + SETTLE).max(self.last + GAP);
+        self.next = Some(self.next.map_or(at, |n| n.min(at)));
+    }
+    fn due(&mut self, now: Instant) -> bool {
+        let due = self.next.is_some_and(|n| n <= now);
+        if due {
+            (self.last, self.next) = (now, None);
+        }
+        due
+    }
+    /// Start a round. Everyone is asked only right after the start. Later those who have an icon here are left alone, or
+    /// theirs would vanish and come back somewhere else.
+    fn round(&mut self, now: Instant, all: Vec<(u32, Vec<isize>)>, has_icon: impl Fn(u32) -> bool) {
+        let everyone = now - self.since < EARLY_FOR;
+        self.queue = all.into_iter().filter(|p| everyone || !has_icon(p.0)).collect();
+    }
+    /// Is there no need to look often any more?
+    fn calm(&self, now: Instant) -> bool {
+        self.queue.is_empty() && now - self.since > EARLY_FOR
+    }
+}
+
 struct Host {
     icons: Vec<Icon>,
     post: Post<Event>,
     restart: Restart,
+    asking: Asking,
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// A place on screen in pixels: left, top, width, height.
+pub type Spot = (i32, i32, i32, i32);
+/// Where the bar is, which is where programs are to find the taskbar.
+static BAR: Mutex<Spot> = Mutex::new((0, 0, 0, 0));
+
+/// Say where the bar on the main screen is. Our window is never shown, but some programs, Logitech G HUB for one, look up
+/// where it is and open their menu next to it.
+pub fn place(bar: Spot) {
+    if let Ok(mut b) = BAR.lock() {
+        *b = bar;
+    }
+    let h = WINDOW.load(Relaxed);
+    if h != 0 {
+        let (x, y, w, t) = bar;
+        // Not waiting: that thread may be waiting for Explorer.
+        let _ = unsafe { SetWindowPos(hwnd(h), None, x, y, w, t, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+    }
+}
 
 fn explorer() -> Option<HWND> {
     crate::taskbar::explorer_bars().into_iter().next()
@@ -401,6 +459,60 @@ unsafe fn lend_tasks(h: HWND) -> isize {
 }
 
 const RAISE: usize = 1;
+/// Looks much more often who is in front, only after the start and while programs are being asked, one each time.
+const EARLY: usize = 2;
+/// Not a timer, see `look`.
+const LOOK: usize = 3;
+const EARLY_FOR: Duration = Duration::from_secs(10);
+const AGAIN: Duration = Duration::from_secs(5);
+const SETTLE: Duration = Duration::from_secs(1);
+const GAP: Duration = Duration::from_secs(10);
+
+/// Explorer raises its own window now and then; whoever is in front gets the icons. Returns whether it was in front.
+fn come_first(h: HWND) -> bool {
+    unsafe {
+        let behind = FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f != h);
+        if behind {
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        behind
+    }
+}
+/// Ask all programs to send their icons again, as Explorer does after a restart.
+fn ask() {
+    unsafe {
+        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+    }
+}
+/// Who to ask in another round, the windows of one program at a time. Asked all at once, they make Explorer come to the front within
+/// some 20 ms, and it gets the answers. Never ourselves: the shell would take it for a restart of Explorer.
+fn programs() -> Vec<(u32, Vec<isize>)> {
+    unsafe extern "system" fn each(h: HWND, all: LPARAM) -> BOOL {
+        let all = unsafe { &mut *(all.0 as *mut Vec<(u32, Vec<isize>)>) };
+        let pid = window_pid(id(h));
+        if pid != std::process::id() {
+            match all.iter_mut().find(|p| p.0 == pid) {
+                Some(p) => p.1.push(id(h)),
+                None => all.push((pid, vec![id(h)])),
+            }
+        }
+        true.into()
+    }
+    let mut all = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut all as *mut _ as isize));
+    }
+    all
+}
+/// Explorer has just shown its taskbar, which may have brought it to the front. Every moment there may cost us an icon.
+pub fn look() {
+    let h = WINDOW.load(Relaxed);
+    if h != 0 {
+        unsafe {
+            let _ = PostMessageW(Some(hwnd(h)), WM_TIMER, WPARAM(LOOK), LPARAM(0));
+        }
+    }
+}
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
@@ -443,12 +555,30 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_TIMER => {
                 let bar = lend_tasks(h);
-                // Explorer raises its own window now and then; whoever is in front gets the icons.
-                let mut first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
-                if first.is_some_and(|f| f != h) {
-                    let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                    first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
+                let behind = come_first(h);
+                let now = Instant::now();
+                let (next, calm) = HOST.with_borrow_mut(|host| {
+                    let Some(Host { icons, asking, .. }) = host else { return (None, true) };
+                    if behind {
+                        asking.overtaken(now);
+                    }
+                    if asking.due(now) {
+                        asking.round(now, programs(), |pid| icons.iter().any(|i| owner_pid(i) == pid));
+                        SetTimer(Some(h), EARLY, 50, None);
+                    }
+                    (if w.0 == EARLY { asking.queue.pop() } else { None }, asking.calm(now))
+                });
+                for owner in next.map(|p| p.1).unwrap_or_default() {
+                    let _ = SendNotifyMessageW(hwnd(owner), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
                 }
+                // What follows counts the slow ticks.
+                if w.0 != RAISE {
+                    if w.0 == EARLY && calm {
+                        let _ = KillTimer(Some(h), EARLY);
+                    }
+                    return LRESULT(0);
+                }
+                let first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 let mut ask = vec![];
                 let dead = HOST.with_borrow_mut(|host| {
                     let host = host.as_mut()?;
@@ -490,7 +620,7 @@ pub fn start(post: Post<Event>) {
         let Ok(hi) = GetModuleHandleW(None) else { return };
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
-        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default() }));
+        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), asking: Asking::new(Instant::now()) }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -502,10 +632,14 @@ pub fn start(post: Post<Event>) {
                 host.restart.bar = bar;
             }
         });
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
+        // Read only now, so that a place given in the meantime is not missed.
+        let (x, y, w, t) = BAR.lock().map(|b| *b).unwrap_or_default();
+        let _ = SetWindowPos(h, Some(HWND_TOPMOST), x, y, w, t, SWP_NOACTIVATE);
         SetTimer(Some(h), RAISE, 2000, None);
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        SetTimer(Some(h), EARLY, 50, None);
+        come_first(h);
+        ask();
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
@@ -696,6 +830,45 @@ mod tests {
         assert_eq!(pair(whereabouts(&ask(1, 0, 0, 5), &i)), Some((-300, 1030)));
         assert_eq!(whereabouts(&ask(1, 0, 0, 5)[..30], &i), None);
         assert_eq!(whereabouts(&[], &i), None);
+    }
+    #[test]
+    fn programs_are_asked_twice_and_not_too_often() {
+        let t = Instant::now();
+        let s = Duration::from_secs;
+        let mut a = Asking::new(t);
+        assert!(!a.due(t + s(4)));
+        assert!(a.due(t + s(5)), "the second round comes by itself");
+        assert!(!a.due(t + s(600)), "and then there is silence");
+        a.overtaken(t + s(700));
+        assert!(!a.due(t + s(700)));
+        assert!(a.due(t + s(701)), "Explorer was in front");
+        for i in 702..711 {
+            a.overtaken(t + s(i));
+            assert!(!a.due(t + s(i)), "not again so soon");
+        }
+        assert!(a.due(t + s(711)));
+    }
+    #[test]
+    fn later_only_those_without_an_icon_are_asked() {
+        let t = Instant::now();
+        let mut a = Asking::new(t);
+        let all = || vec![(1, vec![10]), (2, vec![20, 21])];
+        a.round(t + AGAIN, all(), |pid| pid == 1);
+        assert_eq!(a.queue, all(), "everyone after the start");
+        assert!(!a.calm(t + EARLY_FOR * 2), "not before all are asked");
+        a.round(t + EARLY_FOR * 2, all(), |pid| pid == 1);
+        assert_eq!(a.queue, [(2, vec![20, 21])]);
+        a.queue.clear();
+        assert!(!a.calm(t + AGAIN));
+        assert!(a.calm(t + EARLY_FOR * 2));
+    }
+    /// Being overtaken early must not put off the second round.
+    #[test]
+    fn being_overtaken_does_not_delay_the_second_round() {
+        let t = Instant::now();
+        let mut a = Asking::new(t);
+        a.overtaken(t + Duration::from_secs(1));
+        assert!(a.due(t + AGAIN));
     }
     #[test]
     fn rubbish_is_refused() {
