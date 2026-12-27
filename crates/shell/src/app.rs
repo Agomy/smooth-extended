@@ -256,6 +256,7 @@ fn listed(panel: Option<&What>) -> Option<os::stats::Top> {
         Some(What::Widget(Island::Memory)) => Some(Top::Memory),
         Some(What::Widget(Island::Cpu)) => Some(Top::Cpu),
         Some(What::Widget(Island::Gpu)) => Some(Top::Gpu),
+        Some(What::Widget(Island::Network)) => Some(Top::Network),
         _ => None,
     }
 }

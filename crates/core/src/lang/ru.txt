@@ -423,6 +423,7 @@ Fan = Вентилятор
 Power draw = Мощность
 No graphics card found = Видеокарта не найдена
 Works the hardest = Наибольшая нагрузка
+Moves the most data = Больше всего трафика
 {} of {} threads = {} из {} потоков
 {} at the limit = {} на пределе
 Thread {} = Поток {}

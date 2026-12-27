@@ -424,6 +424,7 @@ Fan = Lüfter
 Power draw = Leistung
 No graphics card found = Keine Grafikkarte gefunden
 Works the hardest = Höchste CPU-Last
+Moves the most data = Meister Datenverkehr
 {} of {} threads = {} von {} Threads
 {} at the limit = {} am Limit
 Thread {} = Thread {}

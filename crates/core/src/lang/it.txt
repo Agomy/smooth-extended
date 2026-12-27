@@ -423,6 +423,7 @@ Fan = Ventola
 Power draw = Consumo
 No graphics card found = Nessuna scheda grafica trovata
 Works the hardest = Usano più CPU
+Moves the most data = Trasferiscono più dati
 {} of {} threads = {} thread su {}
 {} at the limit = {} al limite
 Thread {} = Thread {}

@@ -49,6 +49,8 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Whether Windows can tell which program that is.
+    pub net_programs: bool,
     /// Only if it was asked for, and if there is one.
     pub gpu: Option<Gpu>,
 }
@@ -58,11 +60,12 @@ pub enum Top {
     Memory,
     Cpu,
     Gpu,
+    Network,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
-    /// Its part of the processor, or of the graphics card if that was asked for.
+    /// Its part of the processor, or of the graphics card if that was asked for. For the network, bytes per second, both ways together.
     pub load: f32,
     /// What it alone has in the memory right now, as in Task Manager. Not what it has reserved: much of that may lie on the disk.
     /// For the graphics card, what it has there.
@@ -89,6 +92,7 @@ pub struct Sampler {
     per_thread: HashMap<usize, (i64, i64)>,
     top_at: Option<Instant>,
     gpu: crate::gpu::Watch,
+    network: crate::traffic::Watch,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -229,6 +233,7 @@ impl Sampler {
             disks: list,
             down,
             up,
+            net_programs: crate::traffic::counts(),
             gpu: if gpu { self.gpu.sample() } else { None },
         }
     }
@@ -252,12 +257,16 @@ impl Sampler {
         self.process_total = 0;
         self.top_at = None;
         self.gpu.clear_top();
+        self.network.clear();
     }
 
     /// The hungriest programs, processes of one program added together.
     pub fn top(&mut self, n: usize, by: Top) -> Vec<Process> {
         if by == Top::Gpu {
             return self.gpu.top(n);
+        }
+        if by == Top::Network {
+            return self.network.top(n);
         }
         let by_memory = by == Top::Memory;
         let now = Instant::now();

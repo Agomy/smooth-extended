@@ -423,6 +423,7 @@ Fan = Wentylator
 Power draw = Pobór mocy
 No graphics card found = Nie znaleziono karty graficznej
 Works the hardest = Najbardziej obciążają
+Moves the most data = Przesyłają najwięcej danych
 {} of {} threads = {} z {} wątków
 {} at the limit = {} na granicy
 Thread {} = Wątek {}

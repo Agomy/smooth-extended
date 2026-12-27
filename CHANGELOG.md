@@ -11,6 +11,8 @@ those who use Smooth: what they will notice, in plain words.
   yours. You can turn it off under Settings → Appearance → Song progress around the pill.
 - When several programs have something to play, their cards lie on top of each other like a deck. Turn the wheel over them, or click a card behind or
   one of the dots, to bring another one to the front. The buttons are for the card in front, and the pill shows the same one.
+- The network panel shows which programs move the most data. Windows gives only one number for each, download and upload together. Click a program to
+  bring its window forward, right-click for more, as in the other lists.
 
 ## 0.6.0+1
 

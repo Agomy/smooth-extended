@@ -120,6 +120,11 @@ kernel's own log knows that, and it is for administrators. The core a thread wou
 Windows moves them around, a thread with a load of 30% over some ten cores in a second. What helps instead is whether a program has a thread that cannot
 go any faster. For that all threads are read, which takes 8 ms for 9,500 of them, and only while the panel is open.
 
+The network panel lists programs by a number that Windows keeps for each process to know what it costs the battery (`platform/traffic.rs`). It is not
+documented, counts both ways together and TCP as well as UDP, leaves out what stays on the PC, and moves once a second, so the list shows the mean of three.
+Downloads of 50 MB were counted as 49 to 51. The kernel's log would tell the two ways apart, but it is for administrators. Services that Smooth may not
+open are under "Everything else". Reading all processes takes 18 ms, and only while the panel is open. A Windows that does not count gets no list.
+
 The light around the pill that shows how far a song has got is a mask that is painted once and stretched like the shadow, with a gradient behind it
 (`compose/glow.rs`). Its numbers live in the compositor, so nothing is painted while the song goes on: they are set again when the light would move by about a
 pixel, every one to ten seconds, and not at all when the music is paused or the bar cannot be seen.

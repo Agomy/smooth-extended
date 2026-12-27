@@ -426,6 +426,7 @@ Fan = ファン
 Power draw = 消費電力
 No graphics card found = グラフィックカードが見つかりません
 Works the hardest = CPU使用率が高いアプリ
+Moves the most data = 通信量が多いアプリ
 {} of {} threads = {} / {} スレッド
 {} at the limit = {} 上限
 Thread {} = スレッド {}

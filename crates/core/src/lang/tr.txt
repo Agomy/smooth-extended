@@ -426,6 +426,7 @@ Fan = Fan
 Power draw = Güç kullanımı
 No graphics card found = Ekran kartı bulunamadı
 Works the hardest = İşlemciyi en çok kullananlar
+Moves the most data = En çok veri aktaranlar
 {} of {} threads = {} / {} iş parçacığı
 {} at the limit = {} sınırda
 Thread {} = İş parçacığı {}

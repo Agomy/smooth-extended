@@ -427,6 +427,7 @@ Fan = Ventoinha
 Power draw = Consumo
 No graphics card found = Nenhuma placa de vídeo encontrada
 Works the hardest = Mais usam o processador
+Moves the most data = Mais transferem dados
 {} of {} threads = {} de {} threads
 {} at the limit = {} no limite
 Thread {} = Thread {}

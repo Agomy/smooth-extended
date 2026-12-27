@@ -424,6 +424,7 @@ Fan = Ventilátor
 Power draw = Fogyasztás
 No graphics card found = Nem található videokártya
 Works the hardest = Ezek terhelik leginkább a processzort
+Moves the most data = Ezek forgalmazzák a legtöbb adatot
 {} of {} threads = {} / {} szál
 {} at the limit = {} a határon
 Thread {} = {}. szál

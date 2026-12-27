@@ -426,6 +426,7 @@ Fan = 風扇
 Power draw = 功耗
 No graphics card found = 找不到顯示卡
 Works the hardest = 處理器用量最高
+Moves the most data = 流量用量最高
 {} of {} threads = {} / {} 執行緒
 {} at the limit = {} 個已滿載
 Thread {} = 執行緒 {}

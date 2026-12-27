@@ -37,7 +37,10 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
                 Some(g) => (340.0, (PAD * 2.0 + 30.0 + 92.0 * 2.0 + if sensors(st, g).is_empty() { 0.0 } else { 64.0 } + 34.0 + (TOP + 1) as f32 * 38.0).min(max)),
                 None => (340.0, PAD * 2.0 + 60.0),
             },
-            Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
+            Island::Network => {
+                let list = if st.stats.net_programs { 12.0 + 34.0 + (TOP + 1) as f32 * 38.0 } else { 0.0 };
+                (340.0, (PAD * 2.0 + 30.0 + 150.0 + 66.0 + list).min(max))
+            }
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
@@ -124,11 +127,15 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
             }
             ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), 10.5, 400, c.faint);
-            for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.second())]) {
+            for (r, (l, v, col)) in a.cut_top(66.0).columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.second())]) {
                 ui.card(r);
                 ui.p.circle(r.x + 17.0, r.y + 21.0, 4.0, col);
                 ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
                 ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
+            }
+            if st.stats.net_programs {
+                a.cut_top(12.0);
+                top(ui, a, Top::Network);
             }
         }
         Island::Disk => {
@@ -210,6 +217,12 @@ fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
 /// The memory in use that belongs to no program of the list.
 fn everything_else(st: &State, used: u64) -> u64 {
     parts::rest(used, st.top.iter().take(TOP).map(|p| p.memory))
+}
+/// The traffic that belongs to no program of the list, over the same time as theirs.
+fn other_traffic(st: &State) -> f64 {
+    let last: Vec<f64> = st.traffic.iter().rev().take(3).map(|t| (t.0 + t.1) as f64).collect();
+    let all = last.iter().sum::<f64>() / last.len().max(1) as f64;
+    (all - st.top.iter().take(TOP).map(|p| p.load as f64).sum::<f64>()).max(0.0)
 }
 /// The memory as a bar: a part for each program of the list, in its order, then everything else. What is left empty is free.
 fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64) {
@@ -331,10 +344,32 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
     let whole = match by {
         Top::Memory => Some(st.stats.mem_used),
         Top::Gpu => Some(st.stats.gpu.as_ref().map_or(0, |g| g.mem_used)),
-        Top::Cpu => None,
+        Top::Cpu | Top::Network => None,
     };
-    let memory = whole.is_some();
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
+    let (memory, network) = (whole.is_some(), by == Top::Network);
+    let value = |p: &smooth_platform::stats::Process| match by {
+        Top::Network => speed(p.load as f64),
+        Top::Cpu => share(p.load),
+        _ => bytes(p.memory),
+    };
+    let head = a.cut_top(28.0);
+    ui.text(
+        if memory {
+            tr("Takes the most memory")
+        } else if network {
+            tr("Moves the most data")
+        } else {
+            tr("Works the hardest")
+        },
+        head,
+        12.5,
+        600,
+        c.dim,
+    );
+    if network {
+        // One number for both ways.
+        ui.right("↓ + ↑", head, 12.5, 400, c.faint);
+    }
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);
@@ -347,17 +382,17 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
         };
         let s = ui.spot(rect(r.x - 9.0, r.y, r.w + 18.0, r.h), &st.app_name(&p.exe), 12.0, act);
         s.alt = menu;
-        s.detail = if memory { bytes(p.memory) } else { share(p.load) };
+        s.detail = value(p);
         if memory {
             ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe));
             r.cut_left(17.0);
         }
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.load) }, r.cut_right(74.0), 12.5, 600, c.text);
+        ui.right(&value(p), r.cut_right(74.0), 12.5, 600, c.text);
         // The share of the whole processor says little about a program that cannot spread its work.
         let used = p.load * st.stats.threads as f32;
-        if !memory && (used >= 0.95 || p.full > 0) {
+        if by == Top::Cpu && (used >= 0.95 || p.full > 0) {
             let mut low = rect(r.x, r.y + 19.0, r.w, 15.0);
             r = rect(r.x, r.y + 2.0, r.w, 18.0);
             let s = tr("{} of {} threads").replacen("{}", &tenths(used), 1).replacen("{}", &st.stats.threads.to_string(), 1);
@@ -372,11 +407,15 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
         }
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
     }
-    if let Some(whole) = whole.filter(|_| !st.top.is_empty()) {
+    let rest = if network { Some(speed(other_traffic(st))) } else { whole.map(|w| bytes(everything_else(st, w))) };
+    if let Some(rest) = rest.filter(|_| !st.top.is_empty()) {
         let mut r = a.cut_top(38.0);
-        ui.p.circle(r.x + 4.0, r.cy(), 4.0, c.parts().1);
-        r.cut_left(17.0 + 36.0);
-        ui.right(&bytes(everything_else(st, whole)), r.cut_right(74.0), 12.5, 600, c.dim);
+        if memory {
+            ui.p.circle(r.x + 4.0, r.cy(), 4.0, c.parts().1);
+            r.cut_left(17.0);
+        }
+        r.cut_left(36.0);
+        ui.right(&rest, r.cut_right(74.0), 12.5, 600, c.dim);
         ui.text(tr("Everything else"), r, 13.0, 400, c.dim);
     }
 }

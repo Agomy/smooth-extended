@@ -424,6 +424,7 @@ Fan = Ventilateur
 Power draw = Puissance
 No graphics card found = Aucune carte graphique trouvée
 Works the hardest = Utilisent le plus le CPU
+Moves the most data = Transfèrent le plus de données
 {} of {} threads = {} threads sur {}
 {} at the limit = {} au maximum
 Thread {} = Thread {}

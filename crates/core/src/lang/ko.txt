@@ -425,6 +425,7 @@ Fan = 팬
 Power draw = 소비 전력
 No graphics card found = 그래픽 카드를 찾을 수 없습니다
 Works the hardest = CPU 사용량이 가장 많은 앱
+Moves the most data = 데이터 전송량이 가장 많은 앱
 {} of {} threads = {} / {} 스레드
 {} at the limit = {} 한계
 Thread {} = 스레드 {}

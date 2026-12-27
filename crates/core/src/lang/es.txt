@@ -426,6 +426,7 @@ Fan = Ventilador
 Power draw = Consumo
 No graphics card found = No se encontró ninguna tarjeta gráfica
 Works the hardest = Trabajan más
+Moves the most data = Transfieren más datos
 {} of {} threads = {} de {} hilos
 {} at the limit = {} al límite
 Thread {} = Hilo {}

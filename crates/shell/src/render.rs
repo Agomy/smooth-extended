@@ -228,6 +228,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("widget", "network")) => {
+                for (p, v) in st.top.iter_mut().zip([4.1e5, 9.2e4, 3.1e4, 8e3, 3e3, 1e3]) {
+                    p.load = v;
+                }
+                What::Widget(Island::Network)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -636,6 +642,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         cpu: 0.41,
         cores: vec![],
         threads: 32,
+        net_programs: true,
         mem_used: 27 * GB,
         mem_total: 32 * GB,
         disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],

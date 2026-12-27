@@ -427,6 +427,7 @@ Fan = Quạt
 Power draw = Công suất
 No graphics card found = Không tìm thấy card đồ họa
 Works the hardest = Dùng CPU nhiều nhất
+Moves the most data = Truyền nhiều dữ liệu nhất
 {} of {} threads = {} / {} luồng
 {} at the limit = {} chạm giới hạn
 Thread {} = Luồng {}

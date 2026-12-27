@@ -424,6 +424,7 @@ Fan = Ventilátor
 Power draw = Spotřeba
 No graphics card found = Nenalezena žádná grafická karta
 Works the hardest = Nejvíc zatěžují procesor
+Moves the most data = Přenášejí nejvíce dat
 {} of {} threads = {} z {} vláken
 {} at the limit = {} na maximu
 Thread {} = Vlákno {}
