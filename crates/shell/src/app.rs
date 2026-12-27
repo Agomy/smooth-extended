@@ -1069,6 +1069,12 @@ impl App {
             Msg::AppsChanged => {
                 self.apps_changed(1200);
             }
+            Msg::Ended(exe, left) => {
+                if left > 0 {
+                    let name = st.app_name(&exe);
+                    self.say(tr("Windows did not allow it"), &name);
+                }
+            }
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);

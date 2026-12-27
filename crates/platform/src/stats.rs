@@ -57,6 +57,8 @@ pub struct Process {
     pub memory: u64,
     /// How many of its threads have a thread of the processor to themselves, and could use more.
     pub full: usize,
+    /// How many processes it has.
+    pub count: usize,
 }
 
 #[derive(Default)]
@@ -244,7 +246,7 @@ impl Sampler {
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
             self.clear_top();
         }
-        let mut by_exe: HashMap<String, (f32, u64, usize)> = HashMap::new();
+        let mut by_exe: HashMap<String, (f32, u64, usize, usize)> = HashMap::new();
         let mut busy_threads: HashMap<u32, usize> = HashMap::new();
         if !by_memory {
             let past = now.saturating_duration_since(self.top_at.unwrap_or(now)).as_nanos() as i64 / 100;
@@ -281,6 +283,7 @@ impl Sampler {
                         entry.0 += cpu;
                         entry.1 += memory;
                         entry.2 += busy_threads.get(&pid).copied().unwrap_or(0);
+                        entry.3 += 1;
                     }
                 }
                 more = Process32NextW(s, &mut e).is_ok();
@@ -290,7 +293,7 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full))| Process { exe, cpu, memory, full }).collect();
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full, count))| Process { exe, cpu, memory, full, count }).collect();
         if by_memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         } else {

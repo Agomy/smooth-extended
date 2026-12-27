@@ -102,6 +102,19 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     })
 }
 
+/// Whether that is the program behind the folder windows, which is also the desktop and so always there.
+pub fn is_explorer(exe: &str, windows: &str) -> bool {
+    exe.to_lowercase().strip_prefix(&windows.trim_end_matches('\\').to_lowercase()) == Some("\\explorer.exe")
+}
+
+/// Whether to offer the end of a program that is known only by its path. Not of what belongs to Windows, which may take the session
+/// down with it, nor of `own`, which would take the bar away.
+pub fn can_end(exe: &str, windows: &str, own: &str) -> bool {
+    let (exe, windows) = (exe.to_lowercase(), windows.trim_end_matches('\\').to_lowercase());
+    let inside = exe.strip_prefix(&windows).is_some_and(|r| r.starts_with('\\'));
+    exe.contains(":\\") && !windows.is_empty() && !inside && exe != own.to_lowercase()
+}
+
 /// Which task owns a media session? Each window supplies (task, app id, executable).
 /// Some players publish only a file name. Two browser profiles can share that file.
 pub fn media_owner<'a>(source: &str, windows: impl Iterator<Item = (&'a str, &'a str, &'a str)> + Clone) -> Option<&'a str> {
@@ -186,6 +199,22 @@ mod tests {
         let id = "steam://rungameid/10";
         assert!(same_steam_game("Shortcut", "Game", id, "Game"));
         assert!(!same_steam_game("Shortcut", "Other", id, "Game"));
+    }
+    #[test]
+    fn windows_and_the_bar_itself_cannot_be_ended() {
+        let can = |exe| can_end(exe, r"C:\Windows", r"D:\Tools\smooth.exe");
+        assert!(can(r"C:\Program Files\Player\player.exe") && can(r"D:\Tools\other.exe"));
+        assert!(!can(r"C:\Windows\explorer.exe") && !can(r"c:\WINDOWS\System32\svchost.exe"));
+        assert!(!can(r"d:\tools\Smooth.exe"), "it would take the bar away");
+        assert!(can(r"C:\Windows.old\tool.exe"), "only the name begins the same");
+        assert!(!can("") && !can("Registry"));
+        assert!(!can_end(r"C:\a.exe", "", ""), "better none than the wrong one");
+        assert!(!can_end(r"C:\Windows\a.exe", r"C:\Windows\", ""));
+    }
+    #[test]
+    fn explorer_is_known_by_its_place() {
+        assert!(is_explorer(r"C:\WINDOWS\Explorer.EXE", r"C:\Windows") && is_explorer(r"C:\Windows\explorer.exe", r"C:\Windows\"));
+        assert!(!is_explorer(r"D:\Tools\explorer.exe", r"C:\Windows") && !is_explorer(r"C:\Windows\System32\explorer.exe", r"C:\Windows"));
     }
     #[test]
     fn a_message_shows_the_window_in_use() {

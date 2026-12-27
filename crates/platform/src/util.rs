@@ -296,6 +296,10 @@ pub fn process_path(pid: u32) -> Option<String> {
         Some(String::from_utf16_lossy(&b[..n as usize]))
     }
 }
+/// The folder of Windows itself.
+pub fn windows_dir() -> String {
+    std::env::var("SystemRoot").unwrap_or("C:\\Windows".into())
+}
 /// SHA-256 in small hexadecimal letters; empty if Windows cannot say.
 pub fn sha256(b: &[u8]) -> String {
     use windows::Win32::Security::Cryptography::*;

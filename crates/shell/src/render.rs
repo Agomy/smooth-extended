@@ -205,6 +205,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "menu-program" => What::Menu(Menu::Program(r"C:\Program Files\Notes\notes.exe".into(), 14)),
+        "menu-explorer" => What::Menu(Menu::Program(format!(r"{}\explorer.exe", os::util::windows_dir()), 1)),
+        "menu-restart" => What::Menu(Menu::RestartExplorer),
+        "menu-end" => What::Menu(Menu::EndProgram(r"C:\Program Files\Notes\notes.exe".into(), 14)),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
@@ -639,7 +643,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.top = [("explorer", 0.12, 5200), ("notepad", 0.06, 2900), ("regedit", 0.02, 1700), ("write", 0.01, 900), ("hh", 0.01, 420), ("splwow64", 0.0, 260)]
         .iter()
-        .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), cpu: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize })
+        .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), cpu: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize, count: 1 })
         .collect();
     st.top_colours.list(st.top.iter().map(|p| p.exe.as_str()));
     let utc = os::util::now();

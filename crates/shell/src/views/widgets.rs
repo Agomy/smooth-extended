@@ -294,6 +294,16 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);
+        let menu = Act::Open(What::Menu(Menu::Program(p.exe.clone(), p.count)));
+        let act = match st.windows_of_program(&p.exe).first() {
+            Some(w) => Act::Window(*w),
+            None if super::menu::is_explorer(&p.exe) => Act::NewWindow(smooth_core::tasks::EXPLORER.into()),
+            // Nothing to bring forward.
+            None => menu.clone(),
+        };
+        let s = ui.spot(rect(r.x - 9.0, r.y, r.w + 18.0, r.h), &st.app_name(&p.exe), 12.0, act);
+        s.alt = menu;
+        s.detail = if memory { bytes(p.memory) } else { share(p.cpu) };
         if memory {
             ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe));
             r.cut_left(17.0);

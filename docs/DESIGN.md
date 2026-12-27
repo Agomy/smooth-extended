@@ -124,6 +124,11 @@ The memory panel shows what programs really have in the memory, each without wha
 often several times that and would not fit into a picture of the whole. All that belongs to no program of the list, Windows and its drivers included, is
 “everything else”. A program keeps its colour as long as it is listed (`core/parts.rs`), and the colours can be told apart with red-green blindness too.
 
+In both lists a click brings the window of a program forward, and the right button closes or ends it. Unlike “End task” of an app button this means every
+process of that file, windows or not, so it says how many there are and asks first. They are looked up again at that moment, because the number of a process
+that has ended goes to another one. What lies in the folder of Windows is never offered, nor is Smooth itself (`can_end` in `core/tasks.rs`).
+Explorer is always listed, being the desktop. A click opens a folder window if there is none, and it can be started anew, also after a question.
+
 ## Keys
 
 The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did

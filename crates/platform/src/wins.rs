@@ -394,6 +394,43 @@ pub fn end(pid: u32) -> bool {
         r
     }
 }
+/// End all processes of a program and wait until they are gone. Returns how many are left. They are looked up anew, as a number from
+/// before may belong to another program by now. It takes a moment, so not for the thread of the interface.
+pub fn end_program(exe: &str) -> usize {
+    let mut left = 0;
+    let mut open = vec![];
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return 1 };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            let pid = e.th32ProcessID;
+            if pid > 4 && pid != std::process::id() {
+                // While it is held open nobody else can get its number.
+                let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).ok();
+                match (process_path(pid).is_some_and(|x| x.eq_ignore_ascii_case(exe)), p) {
+                    (true, Some(p)) => open.push(p),
+                    (true, None) => left += 1,
+                    (false, Some(p)) => _ = CloseHandle(p),
+                    _ => {}
+                }
+            }
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+        for p in &open {
+            // One that went with its parent says no here, but it is gone all the same.
+            let _ = TerminateProcess(*p, 1);
+        }
+        let until = Instant::now() + Duration::from_secs(3);
+        for p in open {
+            let wait = until.saturating_duration_since(Instant::now()).as_millis() as u32;
+            left += (WaitForSingleObject(p, wait) != WAIT_OBJECT_0) as usize;
+            let _ = CloseHandle(p);
+        }
+    }
+    left
+}
 pub fn elevated(pid: u32) -> bool {
     use windows::Win32::Security::*;
     unsafe {
@@ -698,6 +735,27 @@ mod tests {
             DestroyWindow(w).unwrap();
             assert!(icon(id(w)).is_none(), "gone");
         }
+    }
+    #[test]
+    fn a_program_ends_with_all_its_processes_and_no_others() {
+        use std::process::{Command, Stdio};
+        let ping = format!("{}\\System32\\ping.exe", crate::util::windows_dir());
+        let dir = std::env::temp_dir().join(format!("smooth-end-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let copy = dir.join("ping.exe");
+        std::fs::copy(&ping, &copy).unwrap();
+        let start = |exe: &std::path::Path| Command::new(exe).args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+        let (mut a, mut b, mut other) = (start(&copy), start(&copy), start(ping.as_ref()));
+        // The way Windows writes it, which may differ from that of the folder for temporary files.
+        let left = end_program(&process_path(a.id()).unwrap().to_uppercase());
+        let gone = [&mut a, &mut b].map(|p| p.try_wait().unwrap().is_some());
+        let alive = other.try_wait().unwrap().is_none();
+        for p in [&mut a, &mut b, &mut other] {
+            let _ = p.kill();
+            let _ = p.wait();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!((left, gone, alive), (0, [true, true], true));
     }
     #[test]
     fn a_program_windows_never_saw_as_a_game_is_not_listed() {

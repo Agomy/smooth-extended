@@ -44,6 +44,8 @@ pub enum Msg {
     Icon(String, Option<Pixels>),
     /// The id and the name of an app that is gone, or what went wrong.
     Uninstalled(String, String, Result<(), String>),
+    /// A program was to end; how many of its processes are left.
+    Ended(String, usize),
     Apps(Vec<os::apps::App>),
     /// Installed apps changed on this computer.
     AppsChanged,
@@ -324,6 +326,14 @@ pub fn uninstall(link: &Link, a: os::apps::App) {
             Err(e) => Err(e),
         };
         link.send(Msg::Uninstalled(a.id, a.name, done));
+    });
+}
+/// End a program. It may be one that Windows protects or an administrator has started.
+pub fn end_program(link: &Link, exe: String) {
+    let link = link.clone();
+    thread("end", move || {
+        let left = os::wins::end_program(&exe);
+        link.send(Msg::Ended(exe, left));
     });
 }
 pub fn describe(link: &Link, exe: String) {

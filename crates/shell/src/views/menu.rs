@@ -7,6 +7,7 @@ use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
 use smooth_core::stash::StashKind;
+use smooth_core::tasks;
 
 struct Item {
     glyph: char,
@@ -18,6 +19,8 @@ const ROW: f32 = 34.0;
 const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
+/// The same, but less loud.
+const REMARK: char = '\u{1}';
 /// Leaves the place of the icon empty.
 const NONE: char = '\0';
 
@@ -29,9 +32,21 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
+pub fn end_question(st: &State, exe: &str) -> String {
+    tr("End {}?").replace("{}", &st.app_name(exe))
+}
+/// Explorer is also the desktop: it is always there, and it can be started anew but not be gone.
+pub fn is_explorer(exe: &str) -> bool {
+    tasks::is_explorer(exe, &smooth_platform::util::windows_dir())
+}
+pub fn can_end(exe: &str) -> bool {
+    let own = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    tasks::can_end(exe, &smooth_platform::util::windows_dir(), &own)
+}
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
+    let say = |glyph, label: String| Some(Item { glyph, label, act: Act::None, bad: false });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
@@ -60,7 +75,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
                 // Explorer is also the desktop.
-                if !id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER) {
+                if !id.eq_ignore_ascii_case(tasks::EXPLORER) {
                     v.push(bad(g::STOP, tr("End task"), Act::EndTask(id.clone())));
                 }
             }
@@ -129,6 +144,43 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             rows
         }
+        Menu::Program(exe, count) => {
+            let windows = st.windows_of_program(exe).len();
+            let explorer = is_explorer(exe);
+            let mut v = vec![];
+            if explorer {
+                v.push(i(g::ADD, tr("New window"), Act::NewWindow(tasks::EXPLORER.into())));
+            }
+            if windows > 0 {
+                v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseProgram(exe.clone())));
+            }
+            if explorer {
+                v.extend([None, i(g::RESTART, tr("Restart Explorer…"), Act::Open(What::Menu(Menu::RestartExplorer)))]);
+                return v;
+            }
+            v.push(i(g::FOLDER, tr("Open file location"), Act::Reveal(exe.clone())));
+            if can_end(exe) {
+                v.push(None);
+                v.push(bad(g::STOP, tr("End task…"), Act::Open(What::Menu(Menu::EndProgram(exe.clone(), *count)))));
+            }
+            v
+        }
+        Menu::RestartExplorer => vec![
+            say(QUESTION, tr("Restart Explorer?").into()),
+            say(REMARK, tr("Open folder windows will close").into()),
+            None,
+            i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
+            i(g::CLOSE, tr("Cancel"), Act::None),
+        ],
+        Menu::EndProgram(exe, count) => {
+            vec![
+                say(QUESTION, end_question(st, exe)),
+                say(REMARK, tr("Processes: {}").replace("{}", &count.to_string())),
+                None,
+                bad(g::STOP, tr("End task"), Act::EndProgram(exe.clone())),
+                i(g::CLOSE, tr("Cancel"), Act::None),
+            ]
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![
@@ -161,7 +213,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
-    let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
+    let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if matches!(i.glyph, QUESTION | REMARK) { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
     (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
 }
@@ -180,6 +232,10 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
+        if i.glyph == REMARK {
+            ui.text(&i.label, r.inset(11.0, 0.0), 12.0, 400, c.dim);
+            continue;
+        }
         ui.spot(r, &i.label, 11.0, i.act);
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
@@ -189,5 +245,50 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         }
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_core::config::Config;
+    use smooth_platform::{util::SystemLook, wins::Win};
+
+    #[test]
+    fn a_program_is_not_ended_without_a_question() {
+        let mut st = State::new(Config::default(), SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let exe = r"D:\Player\player.exe";
+        let labels = |st: &State, m: &Menu| items(st, 0, m).into_iter().flatten().map(|i| i.label).collect::<Vec<_>>();
+        let program = |exe: &str| Menu::Program(exe.into(), 14);
+        assert_eq!(labels(&st, &program(exe)), ["Open file location", "End task…"]);
+        for hwnd in [1, 2] {
+            st.wins.push(Win { hwnd, title: "x".into(), aumid: String::new(), exe: exe.into(), pid: 1, minimized: false, monitor: 0 });
+        }
+        assert_eq!(labels(&st, &program(exe))[0], "Close all windows");
+        assert!(items(&st, 0, &program(exe)).iter().flatten().all(|i| !matches!(i.act, Act::EndProgram(_))));
+        // What comes first is right under the pointer, so a second click must hit nothing.
+        let ask = items(&st, 0, &Menu::EndProgram(exe.into(), 14));
+        assert!(ask.iter().flatten().take(2).all(|i| matches!(i.act, Act::None)));
+        assert!(ask.iter().flatten().any(|i| i.label == "Processes: 14"));
+        assert_eq!(ask.iter().flatten().filter(|i| matches!(&i.act, Act::EndProgram(e) if e == exe)).count(), 1);
+        // Neither Windows nor this very program.
+        let own = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        for exe in [format!("{}\\notepad.exe", smooth_platform::util::windows_dir()), own] {
+            assert_eq!(labels(&st, &program(&exe)), ["Open file location"]);
+        }
+    }
+    #[test]
+    fn explorer_can_be_started_anew_after_a_question() {
+        let mut st = State::new(Config::default(), SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let exe = format!("{}\\Explorer.EXE", smooth_platform::util::windows_dir());
+        let m = Menu::Program(exe.clone(), 1);
+        let labels = |st: &State| items(st, 0, &m).into_iter().flatten().map(|i| i.label).collect::<Vec<_>>();
+        assert_eq!(labels(&st), ["New window", "Restart Explorer…"]);
+        st.wins.push(Win { hwnd: 1, title: "x".into(), aumid: String::new(), exe, pid: 1, minimized: false, monitor: 0 });
+        assert_eq!(labels(&st), ["New window", "Close", "Restart Explorer…"]);
+        assert!(items(&st, 0, &m).iter().flatten().all(|i| !matches!(i.act, Act::RestartExplorer)));
+        let ask = items(&st, 0, &Menu::RestartExplorer);
+        assert!(ask.iter().flatten().take(2).all(|i| matches!(i.act, Act::None)));
+        assert_eq!(ask.iter().flatten().filter(|i| matches!(i.act, Act::RestartExplorer)).count(), 1);
     }
 }

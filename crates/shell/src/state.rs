@@ -71,6 +71,12 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// A program that takes memory or works, by its path, and how many processes it has.
+    Program(String, usize),
+    /// Asks first: what is not saved would be lost.
+    EndProgram(String, usize),
+    /// Asks first: the folder windows go with it.
+    RestartExplorer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +176,9 @@ pub enum Act {
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
+    /// The same for a program, by its path.
+    CloseProgram(String),
+    EndProgram(String),
     Window(isize),
     ShowDesktop,
     CloseWindow(isize),
@@ -599,6 +608,10 @@ impl State {
         } else {
             own
         }
+    }
+    /// The windows of a program, by its path, front to back. Other than an app button this does not tell its profiles apart.
+    pub fn windows_of_program(&self, exe: &str) -> Vec<isize> {
+        self.wins.iter().filter(|w| w.exe.eq_ignore_ascii_case(exe)).map(|w| w.hwnd).collect()
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();

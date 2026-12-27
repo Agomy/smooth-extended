@@ -124,6 +124,12 @@ impl App {
                     self.say(tr("Windows did not allow it"), "");
                 }
             }
+            Act::CloseProgram(exe) => self.st.windows_of_program(&exe).into_iter().for_each(wins::close),
+            Act::EndProgram(exe) => {
+                if crate::views::menu::can_end(&exe) {
+                    jobs::end_program(&self.link, exe);
+                }
+            }
             Act::Window(h) => {
                 self.close(false);
                 wins::activate(h);
