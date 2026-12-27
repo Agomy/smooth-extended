@@ -410,6 +410,7 @@ Disk = Lemez
 Free up space = Hely felszabadítása
 Personalisation = Személyre szabás
 Takes the most memory = Ezek használják a legtöbb memóriát
+Everything else = Minden más
 Works the hardest = Ezek terhelik leginkább a processzort
 {} of {} threads = {} / {} szál
 {} at the limit = {} a határon

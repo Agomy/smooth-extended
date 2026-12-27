@@ -412,6 +412,7 @@ Disk = 磁盘
 Free up space = 释放空间
 Personalisation = 个性化
 Takes the most memory = 内存占用最高
+Everything else = 其他
 Works the hardest = 处理器占用最高
 {} of {} threads = {} / {} 线程
 {} at the limit = {} 个已满载

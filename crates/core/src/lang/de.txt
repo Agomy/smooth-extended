@@ -410,6 +410,7 @@ Disk = Laufwerk
 Free up space = Speicher freigeben
 Personalisation = Personalisierung
 Takes the most memory = Meister Arbeitsspeicher
+Everything else = Übriges
 Works the hardest = Höchste CPU-Last
 {} of {} threads = {} von {} Threads
 {} at the limit = {} am Limit

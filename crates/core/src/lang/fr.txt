@@ -410,6 +410,7 @@ Disk = Disque
 Free up space = Libérer de l'espace
 Personalisation = Personnalisation
 Takes the most memory = Utilisent le plus de mémoire
+Everything else = Tout le reste
 Works the hardest = Utilisent le plus le CPU
 {} of {} threads = {} threads sur {}
 {} at the limit = {} au maximum

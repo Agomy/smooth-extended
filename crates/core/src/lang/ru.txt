@@ -409,6 +409,7 @@ Disk = Диск
 Free up space = Освободить место
 Personalisation = Персонализация
 Takes the most memory = Больше всего памяти
+Everything else = Всё остальное
 Works the hardest = Наибольшая нагрузка
 {} of {} threads = {} из {} потоков
 {} at the limit = {} на пределе

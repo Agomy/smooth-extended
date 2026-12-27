@@ -389,6 +389,7 @@ pub struct State {
     pub cores: Vec<VecDeque<os::stats::Core>>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
+    pub top_colours: smooth_core::parts::Colours,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -479,6 +480,7 @@ impl State {
             cores: vec![],
             traffic: Default::default(),
             top: vec![],
+            top_colours: Default::default(),
             notes: vec![],
             notes_denied: false,
             toast: None,

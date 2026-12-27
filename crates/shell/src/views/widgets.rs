@@ -2,9 +2,11 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
+use smooth_core::parts;
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
@@ -28,7 +30,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + (TOP + 1) as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + cores_height(st) + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
@@ -74,7 +76,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
-            big(ui, &mut a, v, tr("in use"));
+            shares(ui, &mut a, v);
             top(ui, a, true);
         }
         Island::Cpu => {
@@ -164,17 +166,43 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
-fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
-    let c = ui.c;
+/// The colour of a program in the picture of the memory.
+fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
+    let (colours, other) = c.parts();
+    st.top_colours.of(exe).and_then(|n| colours.get(n).copied()).unwrap_or(other)
+}
+/// The memory in use that belongs to no program of the list.
+fn everything_else(st: &State) -> u64 {
+    parts::rest(st.stats.mem_used, st.top.iter().take(TOP).map(|p| p.memory))
+}
+/// The memory as a bar: a part for each program of the list, in its order, then everything else. What is left empty is free.
+fn shares(ui: &mut Ui, a: &mut Rect, v: f32) {
+    let (st, c) = (ui.st, ui.c);
     let r = a.cut_top(80.0);
     a.cut_top(12.0);
     ui.card(r);
-    let mut q = r.inset(16.0, 0.0);
-    let ring = q.cut_left(56.0);
-    ui.p.ring(ring.cx(), ring.cy(), 24.0, 6.0, v, load_color(&c, v), c.track);
-    q.cut_left(16.0);
-    ui.text(&percent(v), rect(q.x, q.cy() - 25.0, q.w, 32.0), 26.0, 600, c.text);
-    ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), 12.5, 400, c.dim);
+    let q = r.inset(16.0, 0.0);
+    let s = percent(v);
+    let w = ui.p.measure(&s, 26.0, 600) + 8.0;
+    // The parts keep their colours, so this is what turns yellow and red.
+    ui.text(&s, rect(q.x, q.y + 11.0, w, 32.0), 26.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+    ui.text(tr("in use"), rect(q.x + w, q.y + 20.0, q.w - w, 18.0), 12.5, 400, c.dim);
+    let b = rect(q.x, r.bottom() - 27.0, q.w, 13.0);
+    ui.p.fill(b, 4.0, c.track);
+    let programs = st.top.iter().take(TOP).map(|p| (p.memory, part_color(st, &c, &p.exe)));
+    let mut x = b.x;
+    for (n, col) in programs.chain([(everything_else(st), c.parts().1)]) {
+        let w = b.w * n as f32 / st.stats.mem_total.max(1) as f32;
+        // A gap between two parts, but nothing disappears in it.
+        let p = rect(x, b.y, (w - 1.0).max(1.0).min(b.right() - x), b.h);
+        if x == b.x {
+            ui.p.fill(p, 4.0, col);
+            ui.p.fill(rect(p.x + p.w / 2.0, p.y, p.w / 2.0, p.h), 0.0, col);
+        } else {
+            ui.p.fill(p, 0.0, col);
+        }
+        x += w;
+    }
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.
@@ -266,6 +294,10 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);
+        if memory {
+            ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe));
+            r.cut_left(17.0);
+        }
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
         ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
@@ -281,6 +313,13 @@ fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
             }
         }
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
+    }
+    if memory && !st.top.is_empty() {
+        let mut r = a.cut_top(38.0);
+        ui.p.circle(r.x + 4.0, r.cy(), 4.0, c.parts().1);
+        r.cut_left(17.0 + 36.0);
+        ui.right(&bytes(everything_else(st)), r.cut_right(74.0), 12.5, 600, c.dim);
+        ui.text(tr("Everything else"), r, 13.0, 400, c.dim);
     }
 }
 

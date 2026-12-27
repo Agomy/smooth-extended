@@ -637,10 +637,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         .collect();
     st.stats.cores = st.cores.iter().map(|c: &std::collections::VecDeque<_>| c[59]).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
-    st.top = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]
+    st.top = [("explorer", 0.12, 5200), ("notepad", 0.06, 2900), ("regedit", 0.02, 1700), ("write", 0.01, 900), ("hh", 0.01, 420), ("splwow64", 0.0, 260)]
         .iter()
         .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), cpu: p.1, memory: p.2 << 20, full: (p.0 == "notepad") as usize })
         .collect();
+    st.top_colours.list(st.top.iter().map(|p| p.exe.as_str()));
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {
         id,

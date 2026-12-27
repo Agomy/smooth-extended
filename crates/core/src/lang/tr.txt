@@ -412,6 +412,7 @@ Disk = Disk
 Free up space = Yer aç
 Personalisation = Kişiselleştirme
 Takes the most memory = En çok bellek kullananlar
+Everything else = Diğer her şey
 Works the hardest = İşlemciyi en çok kullananlar
 {} of {} threads = {} / {} iş parçacığı
 {} at the limit = {} sınırda

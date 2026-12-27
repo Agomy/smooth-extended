@@ -1024,6 +1024,7 @@ impl App {
                 }
                 st.stats = s;
                 if let Some(t) = top {
+                    st.top_colours.list(t.iter().map(|p| p.exe.as_str()));
                     st.top = t;
                 }
                 self.dirty |= topic::STATS;
@@ -1767,6 +1768,7 @@ impl App {
             }
             What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
+                self.st.top_colours.clear();
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {

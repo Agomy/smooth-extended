@@ -53,6 +53,7 @@ pub struct Stats {
 pub struct Process {
     pub exe: String,
     pub cpu: f32,
+    /// What it alone has in the memory right now, as in Task Manager. Not what it has reserved: much of that may lie on the disk.
     pub memory: u64,
     /// How many of its threads have a thread of the processor to themselves, and could use more.
     pub full: usize,
@@ -266,8 +267,7 @@ impl Sampler {
             while more {
                 let pid = e.th32ProcessID;
                 if let Some(p) = (pid > 4).then(|| OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()).flatten() {
-                    let mut c = PROCESS_MEMORY_COUNTERS_EX::default();
-                    let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
+                    let memory = in_memory(p);
                     let (mut a, mut b, mut k, mut u) = Default::default();
                     let _ = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
                     let mut len = buf.len() as u32;
@@ -279,7 +279,7 @@ impl Sampler {
                     if !exe.is_empty() {
                         let entry = by_exe.entry(exe).or_default();
                         entry.0 += cpu;
-                        entry.1 += c.PrivateUsage as u64;
+                        entry.1 += memory;
                         entry.2 += busy_threads.get(&pid).copied().unwrap_or(0);
                     }
                 }
@@ -298,6 +298,20 @@ impl Sampler {
         }
         out.truncate(n);
         out
+    }
+}
+
+/// What a process alone has in the memory.
+fn in_memory(p: HANDLE) -> u64 {
+    let mut c = PROCESS_MEMORY_COUNTERS_EX2::default();
+    unsafe {
+        if GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32).is_ok() {
+            return c.PrivateWorkingSetSize as u64;
+        }
+        // Before 2023 Windows did not tell. It is at most the smaller of these two.
+        let mut c = PROCESS_MEMORY_COUNTERS_EX::default();
+        let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
+        c.PrivateUsage.min(c.WorkingSetSize) as u64
     }
 }
 
@@ -409,6 +423,19 @@ mod tests {
         let all = s.top(1000, false);
         let p = all.iter().find(|p| p.exe.to_lowercase() == me).unwrap();
         assert!(p.cpu > 0.0 && threads().iter().any(|t| t.1 == std::process::id()));
+    }
+    #[test]
+    fn only_memory_that_is_used_counts() {
+        const MB: usize = 1 << 20;
+        let now = || in_memory(unsafe { GetCurrentProcess() }) as usize;
+        let before = now();
+        let mut v = vec![0u8; 256 * MB];
+        assert!(now() < before + 64 * MB, "reserved, but never touched");
+        for i in (0..128 * MB).step_by(4096) {
+            v[i] = 1;
+        }
+        std::hint::black_box(&v);
+        assert!(now() > before + 100 * MB);
     }
     #[test]
     fn every_core_is_read() {
