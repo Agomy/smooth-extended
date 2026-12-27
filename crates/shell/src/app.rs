@@ -38,6 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     Minute,
     Second,
+    /// The light around the pill goes on with the song.
+    Song,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -540,7 +542,13 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        let seen = self.visible && !self.game && playing && self.screens.iter().any(|s| s.has_wave());
+        if !seen || self.st.song().is_none() {
+            self.cancel(Tick::Song);
+        } else if !self.waiting(Tick::Song) {
+            self.after(Tick::Song, 500);
+        }
+        let dance = seen && !self.motion.reduced;
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
         if player != self.listening {
             self.listening = player.clone();
@@ -571,6 +579,15 @@ impl App {
                     self.timer_done();
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+            }
+            Tick::Song => {
+                if let Some((share, t)) = self.st.song().zip(self.st.track.as_ref()) {
+                    let next = song_step(t.duration);
+                    for s in &mut self.screens {
+                        s.song(&self.st, self.motion, share);
+                    }
+                    self.after(Tick::Song, next);
+                }
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -2350,6 +2367,11 @@ pub fn start(run: Run) -> Result<()> {
     Ok(())
 }
 
+/// How many milliseconds a song of so many seconds takes to get about a pixel further around the pill.
+fn song_step(duration: f64) -> u64 {
+    (duration * 1000.0 / 300.0).clamp(1000.0, 10_000.0) as u64
+}
+
 fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {
     (listening && playing).then_some(incoming)
 }
@@ -2375,6 +2397,10 @@ mod tests {
         // Disabling the setting exits game mode immediately even while native Start is open.
         assert!(!step_aside_game(false, true, true, true, false));
         assert!(!step_aside_game(false, true, true, false, true));
+    }
+    #[test]
+    fn a_song_moves_no_more_often_than_it_can_be_seen() {
+        assert_eq!([10.0, 240.0, 600.0, 7200.0].map(song_step), [1000, 1000, 2000, 10_000]);
     }
     #[test]
     fn stale_levels_after_pause_are_ignored() {

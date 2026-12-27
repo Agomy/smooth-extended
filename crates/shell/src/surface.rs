@@ -801,6 +801,7 @@ impl Surface {
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
+        s.light(cx)?;
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
@@ -853,7 +854,20 @@ impl Surface {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;
+        self.light(cx)?;
         self.glass.move_to(self.shape(cx, r), spring)
+    }
+    /// Put the light along the edge where the page wants it.
+    fn light(&self, cx: &Cx) -> Result<()> {
+        self.glass.glow(self.page.out.glow, cx.motion.follow(), cx.motion.content_in())
+    }
+    /// The song went on. Nothing has to be painted for that.
+    pub fn song(&mut self, cx: &Cx, share: f32) -> Result<()> {
+        match &mut self.page.out.glow {
+            Some(g) => g.0 = share,
+            None => return Ok(()),
+        }
+        self.light(cx)
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
@@ -867,7 +881,7 @@ impl Surface {
             b.resume(cx, &self.what, old.scroll)?;
         }
         std::mem::replace(&mut self.page, next).remove(&self.glass);
-        Ok(())
+        self.light(cx)
     }
     /// A point of the overlay as a point of the page, if it is on this glass.
     pub fn local(&self, x: f32, y: f32) -> Option<(f32, f32)> {

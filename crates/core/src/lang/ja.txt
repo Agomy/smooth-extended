@@ -287,6 +287,7 @@ Speed = 速さ
 Relaxed = ゆっくり
 Snappy = きびきび
 Scroll long titles = 長いタイトルをスクロールする
+Song progress around the pill = ピルの周りに曲の進み具合を表示
 Colour from the album cover = ジャケットの色を反映する
 Animation effects are switched off in Windows, so everything appears at once here too. = Windowsでアニメーション効果がオフになっているため、ここでも動きなしで表示されます。
 Place on the screen = 画面での位置

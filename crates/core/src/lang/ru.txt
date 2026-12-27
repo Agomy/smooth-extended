@@ -284,6 +284,7 @@ Speed = Скорость
 Relaxed = Медленная
 Snappy = Быстрая
 Scroll long titles = Прокручивать длинные заголовки
+Song progress around the pill = Ход песни вокруг капсулы
 Colour from the album cover = Цвет обложки альбома
 Animation effects are switched off in Windows, so everything appears at once here too. = Анимация отключена в Windows, поэтому здесь элементы тоже появляются сразу
 Place on the screen = Положение на экране

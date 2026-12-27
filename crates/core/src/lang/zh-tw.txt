@@ -287,6 +287,7 @@ Speed = 速度
 Relaxed = 從容
 Snappy = 俐落
 Scroll long titles = 捲動顯示過長的標題
+Song progress around the pill = 在膠囊周圍顯示歌曲進度
 Colour from the album cover = 使用專輯封面的顏色
 Animation effects are switched off in Windows, so everything appears at once here too. = Windows 已關閉動畫效果，因此這裡的內容也會直接顯示。
 Place on the screen = 螢幕上的位置

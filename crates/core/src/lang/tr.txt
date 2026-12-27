@@ -287,6 +287,7 @@ Speed = Hız
 Relaxed = Yavaş
 Snappy = Hızlı
 Scroll long titles = Uzun başlıkları kaydır
+Song progress around the pill = Şarkının ilerleyişi kapsülün çevresinde
 Colour from the album cover = Rengi albüm kapağından al
 Animation effects are switched off in Windows, so everything appears at once here too. = Windows’ta animasyonlar kapalı olduğu için burada da her şey anında görünür.
 Place on the screen = Ekrandaki konum

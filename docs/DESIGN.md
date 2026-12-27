@@ -120,6 +120,10 @@ kernel's own log knows that, and it is for administrators. The core a thread wou
 Windows moves them around, a thread with a load of 30% over some ten cores in a second. What helps instead is whether a program has a thread that cannot
 go any faster. For that all threads are read, which takes 8 ms for 9,500 of them, and only while the panel is open.
 
+The light around the pill that shows how far a song has got is a mask that is painted once and stretched like the shadow, with a gradient behind it
+(`compose/glow.rs`). Its numbers live in the compositor, so nothing is painted while the song goes on: they are set again when the light would move by about a
+pixel, every one to ten seconds, and not at all when the music is paused or the bar cannot be seen.
+
 The memory panel shows what programs really have in the memory, each without what it shares with others, as Task Manager does. What they have reserved is
 often several times that and would not fit into a picture of the whole. All that belongs to no program of the list, Windows and its drivers included, is
 “everything else”. A program keeps its colour as long as it is listed (`core/parts.rs`), and the colours can be told apart with red-green blindness too.

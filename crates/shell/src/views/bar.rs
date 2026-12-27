@@ -617,7 +617,10 @@ fn pill(f: &mut Flow, st: &State) {
                 }
             });
             f.gap(14.0);
-            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+            f.add(26.0, |ui, r| {
+                ui.out.wave = Some((r.center(26.0, 20.0), music_color(st)));
+                ui.out.glow = st.song().map(|s| (s, music_color(st)));
+            });
             f.gap(16.0);
         }
         Pill::Timer => {

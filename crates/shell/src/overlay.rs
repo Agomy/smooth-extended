@@ -713,6 +713,13 @@ impl Overlay {
             s.page.levels(v, time);
         }
     }
+    /// The song went on.
+    pub fn song(&mut self, st: &State, motion: Motion, share: f32) {
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        for (_, s) in &mut self.bar {
+            let _ = s.song(&cx, share);
+        }
+    }
     pub fn has_wave(&self) -> bool {
         self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave())
     }

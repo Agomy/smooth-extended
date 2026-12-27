@@ -285,6 +285,7 @@ Speed = Sebesség
 Relaxed = Laza
 Snappy = Pörgős
 Scroll long titles = Hosszú címek görgetése
+Song progress around the pill = A zeneszám állása a pirula körül
 Colour from the album cover = Szín az album borítójáról
 Animation effects are switched off in Windows, so everything appears at once here too. = Az animációs effektek ki vannak kapcsolva a Windowsban, ezért itt is minden egyszerre jelenik meg.
 Place on the screen = Hely a képernyőn

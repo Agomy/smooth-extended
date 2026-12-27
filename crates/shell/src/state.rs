@@ -647,6 +647,11 @@ impl State {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
     }
     /// The agents that wait for the user, or else those at work, if that is of interest.
+    /// How far the song has got, if that is wanted and its player says how long it is.
+    pub fn song(&self) -> Option<f32> {
+        let t = self.track.as_ref().filter(|t| self.cfg.look.progress && t.duration > 0.0)?;
+        Some((t.now() / t.duration).clamp(0.0, 1.0) as f32)
+    }
     pub fn busy_agents(&self) -> Vec<&Agent> {
         let all = || self.agents.iter().flatten();
         let waiting: Vec<_> = all().filter(|a| a.phase.waits()).collect();

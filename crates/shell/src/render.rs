@@ -417,6 +417,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
+        if let Some((share, c)) = out.glow {
+            p.glow(rect(0.0, 0.0, r.w, r.h), views::radius(w, r.h), share, c);
+        }
         for s in &out.sprites {
             draw_sprite(p, &st.pal, &s.draw, s.r);
         }

@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.0+2
+
+### New
+
+- While music plays, light around the pill shows how far the song has got. It fills from left to right, in the colour of the album cover or in
+  yours. You can turn it off under Settings → Appearance → Song progress around the pill.
+
 ## 0.6.0+1
 
 The first release of Smooth Extended, built on Smooth 0.6.0. From now on updates come from here.

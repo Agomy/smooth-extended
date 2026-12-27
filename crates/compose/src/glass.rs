@@ -4,6 +4,7 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
+use crate::glow::{self, Glow};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -41,6 +42,8 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
+    glow: CompositionNineGridBrush,
+    scale: f32,
 }
 
 impl GlassStyle {
@@ -55,7 +58,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, glow: glow::form(gfx, scale)?, scale })
     }
 }
 
@@ -106,6 +109,9 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// Light along the edge, once it was wanted, and what it is made with.
+    glow: RefCell<Option<Glow>>,
+    form: RefCell<Option<(CompositionNineGridBrush, f32)>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -181,6 +187,8 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            glow: RefCell::new(None),
+            form: RefCell::new(None),
         })
     }
 
@@ -203,6 +211,10 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        self.form.replace(Some((s.glow.clone(), s.scale)));
+        if let Some(g) = self.glow.take() {
+            self.root.Children()?.Remove(&g.visual)?;
+        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -258,6 +270,20 @@ impl Glass {
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// Light along the edge, filled from the left up to a share of the width; `None` puts it out.
+    pub fn glow(&self, want: Option<(f32, Color)>, spring: Option<Spring>, time: Duration) -> Result<()> {
+        let mut slot = self.glow.borrow_mut();
+        let Some((share, col)) = want else { return slot.as_ref().map_or(Ok(()), |g| g.hide(time)) };
+        if slot.is_none() {
+            let form = self.form.borrow();
+            let Some((form, scale)) = form.as_ref() else { return Ok(()) };
+            let g = Glow::new(&self.gfx, form, &self.props, *scale, col)?;
+            self.root.Children()?.InsertAbove(&g.visual, &self.rim)?;
+            *slot = Some(g);
+        }
+        slot.as_ref().unwrap().show(&self.gfx, share, col, spring, time)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

@@ -285,6 +285,7 @@ Speed = Geschwindigkeit
 Relaxed = Gemächlich
 Snappy = Flink
 Scroll long titles = Lange Titel scrollen
+Song progress around the pill = Liedfortschritt um die Pille
 Colour from the album cover = Farbe aus dem Albumcover
 Animation effects are switched off in Windows, so everything appears at once here too. = Animationen sind in Windows deaktiviert, daher erscheint hier alles sofort.
 Place on the screen = Position auf dem Bildschirm
