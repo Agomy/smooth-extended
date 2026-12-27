@@ -539,6 +539,10 @@ impl State {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
         self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
+    /// Where the picture of an app comes from: the user may have chosen another one.
+    pub fn icon_key<'a>(&'a self, id: &'a str) -> &'a str {
+        self.cfg.bar.icons.get(id).map_or(id, |s| s.as_str())
+    }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
         let icons = self.icons.borrow();

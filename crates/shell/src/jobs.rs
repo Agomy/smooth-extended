@@ -12,10 +12,11 @@ use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -102,24 +103,71 @@ impl Link {
     }
 }
 
+/// What pictures to load. Those in sight come first; one at a time, others are loaded before they are needed.
+#[derive(Default)]
+struct Pictures {
+    now: VecDeque<(String, Option<isize>)>,
+    ahead: VecDeque<String>,
+    /// One of the others is being loaded.
+    busy: bool,
+}
+impl Pictures {
+    /// The next one, and whether it is loaded ahead.
+    fn next(&mut self) -> Option<(String, Option<isize>, bool)> {
+        if let Some((key, window)) = self.now.pop_front() {
+            return Some((key, window, false));
+        }
+        let key = if self.busy { None } else { self.ahead.pop_front() }?;
+        self.busy = true;
+        Some((key, None, true))
+    }
+    fn load(&mut self, key: String, window: Option<isize>) {
+        self.ahead.retain(|k| *k != key);
+        self.now.push_back((key, window));
+    }
+    fn ahead(&mut self, keys: Vec<String>) {
+        self.ahead = keys.into_iter().filter(|k| self.now.iter().all(|n| n.0 != *k)).collect();
+    }
+}
+
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-pub struct Loader(Sender<(String, Option<isize>)>);
+pub struct Loader(Arc<(Mutex<Pictures>, Condvar)>);
 impl Loader {
     pub fn new(link: &Link) -> Loader {
-        let (tx, rx) = channel::<(String, Option<isize>)>();
-        let rx = Arc::new(Mutex::new(rx));
+        let all = Arc::new((Mutex::new(Pictures::default()), Condvar::new()));
         for _ in 0..4 {
-            let (rx, link) = (rx.clone(), link.clone());
+            let (all, link) = (all.clone(), link.clone());
             thread("pictures", move || loop {
-                let Ok((key, window)) = rx.lock().unwrap().recv() else { return };
-                let p = crate::icons::load(&key, window);
-                link.send(Msg::Icon(key, p));
+                let (list, more) = &*all;
+                let mut l = list.lock().unwrap();
+                let (key, window, ahead) = loop {
+                    match l.next() {
+                        Some(n) => break n,
+                        None => l = more.wait(l).unwrap(),
+                    }
+                };
+                drop(l);
+                // A program without an icon may be asked for the one of its window, once it has one.
+                if !ahead || !crate::icons::needs_window(&key) {
+                    let p = crate::icons::load(&key, window);
+                    link.send(Msg::Icon(key, p));
+                }
+                if ahead {
+                    list.lock().unwrap().busy = false;
+                    more.notify_one();
+                }
             });
         }
-        Loader(tx)
+        Loader(all)
     }
     pub fn load(&self, key: String, window: Option<isize>) {
-        let _ = self.0.send((key, window));
+        self.0 .0.lock().unwrap().load(key, window);
+        self.0 .1.notify_one();
+    }
+    /// Load these when there is nothing else to do. Replaces what is left of the last time.
+    pub fn ahead(&self, keys: Vec<String>) {
+        self.0 .0.lock().unwrap().ahead(keys);
+        self.0 .1.notify_one();
     }
 }
 
@@ -536,4 +584,28 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn what_is_in_sight_is_loaded_first() {
+        let mut l = Pictures::default();
+        let mut next = |f: &mut dyn FnMut(&mut Pictures)| {
+            f(&mut l);
+            l.next().map(|n| (n.0, n.2))
+        };
+        let keys = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        assert_eq!(next(&mut |l| l.ahead(keys("a b c d"))), Some(("a".into(), true)));
+        assert_eq!(next(&mut |_| ()), None, "only one at a time");
+        assert_eq!(next(&mut |l| l.load("c".into(), Some(7))), Some(("c".into(), false)), "the others do not hold it up");
+        assert_eq!(next(&mut |l| l.busy = false), Some(("b".into(), true)));
+        assert_eq!(next(&mut |l| l.busy = false), Some(("d".into(), true)), "c is not loaded twice");
+        assert_eq!(next(&mut |l| l.busy = false), None);
+        // The list of apps was read again.
+        assert_eq!(next(&mut |l| (l.load("x".into(), None), l.ahead(keys("x y"))).1), Some(("x".into(), false)));
+        assert_eq!(next(&mut |_| ()), Some(("y".into(), true)));
+        assert_eq!(next(&mut |l| l.busy = false), None);
+    }
 }

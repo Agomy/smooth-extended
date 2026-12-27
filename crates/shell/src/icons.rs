@@ -12,6 +12,11 @@ pub const FACE: &str = "face:";
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
+/// Is it a program without an icon of its own?
+pub fn needs_window(key: &str) -> bool {
+    key.contains(":\\") && key.to_lowercase().ends_with(".exe") && !apps::has_icon(key)
+}
+
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
