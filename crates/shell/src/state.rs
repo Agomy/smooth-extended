@@ -394,6 +394,8 @@ pub struct State {
     /// Everything that could play, and the one in front of it.
     pub deck: Vec<Card>,
     pub picked: Option<u64>,
+    /// The song that is being moved right now, by its player, and to where.
+    pub seek: Option<(u64, f64)>,
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
     pub cover: Option<Cover>,
@@ -493,6 +495,7 @@ impl State {
             cover: None,
             deck: vec![],
             picked: None,
+            seek: None,
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
@@ -703,6 +706,21 @@ impl State {
     fn lay(&mut self) {
         let card = self.deck.get(self.front());
         (self.track, self.cover) = (card.map(|c| c.track.clone()), card.and_then(|c| c.cover.clone()));
+        self.hold();
+    }
+    /// Move the song in front to a share of its length. It stays the one that is moved, whatever else comes to the front.
+    pub fn seek(&mut self, share: f64) {
+        let Some(t) = &self.track else { return };
+        if self.seek.is_none_or(|(key, _)| key == t.key) {
+            self.seek = Some((t.key, t.duration * share));
+            self.hold();
+        }
+    }
+    /// Where the finger is counts, not where the player still is.
+    fn hold(&mut self) {
+        if let Some((t, (_, to))) = self.track.as_mut().zip(self.seek).filter(|(t, (key, _))| t.key == *key) {
+            (t.position, t.at) = (to, Instant::now());
+        }
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
@@ -789,6 +807,15 @@ mod tests {
         assert!(Rc::ptr_eq(&bitmap, &st.cover.as_ref().unwrap().1), "the same picture is not made twice");
         st.pick(9);
         assert_eq!(shown(&st), (2, true));
+        // Another player changes, or comes to the front, while this song is being moved.
+        st.seek(0.5);
+        st.deal(vec![track(1, true, true), track(2, true, false)]);
+        assert_eq!((st.seek, st.track.as_ref().unwrap().position), (Some((2, 5.0)), 5.0));
+        st.pick(1);
+        st.seek(0.9);
+        assert_eq!((st.seek, st.track.as_ref().unwrap().position), (Some((2, 5.0)), 0.0));
+        st.seek = None;
+        st.pick(2);
         st.deal(vec![track(1, false, true)]);
         assert_eq!((shown(&st), st.behind(1)), ((1, false), Some(1)));
         st.deal(vec![]);

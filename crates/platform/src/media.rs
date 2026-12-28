@@ -63,6 +63,8 @@ pub enum Cmd {
     Changed(u64),
     /// Title or cover changed.
     Song(u64),
+    /// The answer about that came too late to be waited for.
+    Late(u64),
     Toggle(u64),
     Next(u64),
     Prev(u64),
@@ -91,30 +93,45 @@ pub struct Player {
 
 const TICKS: f64 = 1e7;
 
-fn cover(r: &IRandomAccessStreamReference) -> Option<Pixels> {
-    let s = r.OpenReadAsync().ok()?.join().ok()?;
+/// A player that hangs must not hold up the others for longer than this.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
+
+/// What Windows answers on a thread of its own. That and ours are both of the kind that may use each other's objects.
+struct Answer<T>(Option<T>);
+unsafe impl<T> Send for Answer<T> {}
+
+/// How long a player still has for its answers, and what to do if one comes after that.
+struct Wait {
+    until: Instant,
+    late: Arc<dyn Fn() + Send + Sync>,
+}
+impl Wait {
+    fn on<T: 'static>(&self, ask: impl FnOnce(Done<T>) -> Result<()>) -> Option<T> {
+        let (tx, rx) = channel();
+        let late = self.late.clone();
+        ask(Box::new(move |found| {
+            if tx.send(Answer(found.ok())).is_err() {
+                late();
+            }
+        }))
+        .ok()?;
+        rx.recv_timeout(self.until.saturating_duration_since(Instant::now())).ok()?.0
+    }
+}
+
+fn cover(r: &IRandomAccessStreamReference, wait: &Wait) -> Option<Pixels> {
+    let s = wait.on(|done| r.OpenReadAsync()?.when(done))?;
     let n = s.Size().ok()?;
     if n == 0 || n > 20_000_000 {
         return None;
     }
     let rd = DataReader::CreateDataReader(&s.GetInputStreamAt(0).ok()?).ok()?;
-    rd.LoadAsync(n as u32).ok()?.join().ok()?;
+    wait.on(|done| rd.LoadAsync(n as u32)?.when(done))?;
     let mut b = vec![0u8; n as usize];
     rd.ReadBytes(&mut b).ok()?;
     image::decode(&b, 400).ok()
-}
-
-/// A player that hangs must not hold up the others for longer than this.
-const PATIENCE: Duration = Duration::from_secs(2);
-
-fn properties(s: &Session) -> Option<GlobalSystemMediaTransportControlsSessionMediaProperties> {
-    let ask = s.TryGetMediaPropertiesAsync().ok()?;
-    let (tx, rx) = channel();
-    ask.when(move |found| {
-        let _ = tx.send(found.ok());
-    })
-    .ok()?;
-    rx.recv_timeout(PATIENCE).ok()?
 }
 
 /// One player and what is known about it.
@@ -148,11 +165,20 @@ impl Source {
         Ok(Source { key, app, session, tokens, title: String::new(), artist: String::new(), cover: None, track: None, player: None })
     }
 
-    fn song(&mut self) {
-        let Some(p) = properties(&self.session) else { return };
+    /// `again`: whether to ask once more when an answer comes too late. Only once, or a player that is always slow would hold up
+    /// the others all the time.
+    fn song(&mut self, tx: &Sender<Cmd>, again: bool) {
+        let (tx, key) = (tx.clone(), self.key);
+        let late = Arc::new(move || {
+            if again {
+                let _ = tx.send(Cmd::Late(key));
+            }
+        });
+        let wait = Wait { until: Instant::now() + PATIENCE, late };
+        let Some(p) = wait.on(|done| self.session.TryGetMediaPropertiesAsync()?.when(done)) else { return };
         self.title = p.Title().map(|t| t.to_string()).unwrap_or_default();
         self.artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
-        let new = p.Thumbnail().ok().and_then(|t| cover(&t));
+        let new = p.Thumbnail().ok().and_then(|t| cover(&t, &wait));
         // Keep the same picture object when nothing changed, so nothing is redrawn.
         if self.cover.as_deref() != new.as_ref() {
             self.cover = new.map(Arc::new);
@@ -270,7 +296,7 @@ pub fn start(post: Post<Vec<Track>>, post_players: Post<Vec<Player>>) -> Sender<
                         if !all.iter().any(|o| o.session == s) {
                             sequence += 1;
                             if let Ok(mut new) = Source::new(sequence, s, &own) {
-                                new.song();
+                                new.song(&own, true);
                                 new.look();
                                 all.push(new);
                             }
@@ -282,7 +308,7 @@ pub fn start(post: Post<Vec<Track>>, post_players: Post<Vec<Player>>) -> Sender<
                     current = of_app().find(|s| s.player.as_ref().is_some_and(|p| p.playing)).or_else(|| of_app().next()).map(|s| s.key);
                     continue;
                 }
-                let (Cmd::Changed(key) | Cmd::Song(key) | Cmd::Toggle(key) | Cmd::Next(key) | Cmd::Prev(key) | Cmd::Seek(key, _) | Cmd::Preview(key, _)) = cmd else { continue };
+                let (Cmd::Changed(key) | Cmd::Song(key) | Cmd::Late(key) | Cmd::Toggle(key) | Cmd::Next(key) | Cmd::Prev(key) | Cmd::Seek(key, _) | Cmd::Preview(key, _)) = cmd else { continue };
                 let Some(source) = all.iter_mut().find(|s| s.key == key) else { continue };
                 let s = &source.session;
                 let _ = match cmd {
@@ -293,8 +319,8 @@ pub fn start(post: Post<Vec<Track>>, post_players: Post<Vec<Player>>) -> Sender<
                     Cmd::Preview(_, button) => source.press(button),
                     _ => Ok(()),
                 };
-                if matches!(cmd, Cmd::Song(_)) {
-                    source.song();
+                if matches!(cmd, Cmd::Song(_) | Cmd::Late(_)) {
+                    source.song(&own, cmd == Cmd::Song(key));
                 }
                 source.look();
             }
@@ -319,4 +345,33 @@ pub fn start(post: Post<Vec<Track>>, post_players: Post<Vec<Player>>) -> Sender<
         }
     });
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_player_is_not_waited_for_but_heard_later() {
+        let (tx, rx) = channel();
+        let wait = Wait { until: Instant::now() + Duration::from_millis(200), late: Arc::new(move || tx.send(()).unwrap()) };
+        let after = |ms: u64| {
+            move |done: Done<u32>| {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(ms));
+                    done(Ok(7));
+                });
+                Ok(())
+            }
+        };
+        assert_eq!(wait.on(after(0)), Some(7));
+        assert!(rx.try_recv().is_err(), "that one was in time");
+        let since = Instant::now();
+        assert_eq!(wait.on(after(1000)), None);
+        assert!(since.elapsed() < Duration::from_millis(900));
+        // One patience for all questions to a player, not one for each.
+        assert_eq!(wait.on(after(1000)), None);
+        assert!(since.elapsed() < Duration::from_millis(900));
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
 }

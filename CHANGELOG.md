@@ -18,6 +18,10 @@ those who use Smooth: what they will notice, in plain words.
   it closes, crashes or is removed, even after a power cut. Alarms, calls and reminders still come from Windows. Buttons in a banner,
   such as Reply, are not in the pill.
 
+### Fixed
+
+- A player that does not answer no longer stops the music buttons for all the others.
+
 ## 0.6.0+1
 
 The first release of Smooth Extended, built on Smooth 0.6.0. From now on updates come from here.

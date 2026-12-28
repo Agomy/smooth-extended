@@ -132,7 +132,7 @@ pixel, every one to ten seconds, and not at all when the music is paused or the 
 Every player that Windows knows is followed, not only the one Windows would control, so turning the deck of music cards shows the next one at once.
 Which card is in front is decided in `core/deck.rs`: the one that was picked, until it is silent and another begins to play, or else the choice of Windows.
 The front card is a layer of its own. When another one comes, the old layer sinks and fades while the new one rises, and the rest of the panel stays as it is.
-A player that does not answer holds up the others for two seconds at most. Browsers report one player however many tabs play.
+A player that does not answer, for its song and its cover together, holds up the others for two seconds at most, and is asked once more when it does. Browsers report one player however many tabs play.
 
 The memory panel shows what programs really have in the memory, each without what it shares with others, as Task Manager does. What they have reserved is
 often several times that and would not fit into a picture of the whole. All that belongs to no program of the list, Windows and its drivers included, is
