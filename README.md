@@ -16,6 +16,11 @@ it also happens in the original before you report it there.
   faster, even while the processor as a whole looks bored.
 - **Memory:** a bar shows in colours which programs take it.
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
+- **Network:** the panel lists the programs that move the most data.
+- **Music:** light around the pill shows how far the song has got. When several programs have something to play, their cards lie on top of each other
+  like a deck that you turn with the wheel.
+- **Notifications:** Smooth can take the place of the banners of Windows, sound included. Turn it on under *Settings → Notifications*. It uses
+  “do not disturb” in Windows for that, and switches it off again when it closes or is removed.
 - **Notification area:** programs that were running before Smooth are there too, and their menus open where they should.
 - **Small things:** icons in Start are there while you scroll, and download and upload never share a colour.
 
