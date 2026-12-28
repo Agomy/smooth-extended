@@ -50,6 +50,8 @@ pub enum Tick {
     Tip,
     /// The pointer left a preview.
     Unhover,
+    /// It left the bar, where all apps are out.
+    Fold,
     /// Nothing has come of what was started.
     Passing,
     /// Put what was chosen where the user was writing.
@@ -449,8 +451,16 @@ impl App {
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
             self.aside();
+        }
+        self.mind_spread();
+        if self.dirty != 0 {
+            let spread: Vec<bool> = self.screens.iter().map(|s| s.spread).collect();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
+            // Something else is under the pointer now, without it having moved.
+            if self.screens.iter().map(|s| s.spread).ne(spread) {
+                self.point_again();
+            }
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -645,6 +655,10 @@ impl App {
                 if self.soft {
                     self.close(false);
                 }
+            }
+            Tick::Fold => {
+                self.shown.spread = None;
+                self.dirty |= topic::VIEW;
             }
             Tick::Reveal => {
                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {

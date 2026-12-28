@@ -392,14 +392,14 @@ impl Glass {
     pub fn anchor(&self) -> (f32, f32) {
         self.anchor.get()
     }
-    /// Fade and scale in from the point nearest its owner.
-    pub fn pop_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
+    /// Fade and scale in from the point nearest its owner, `after` a while.
+    pub fn pop_in(&self, from: (f32, f32), time: Duration, after: Duration) -> Result<()> {
         self.show()?;
         if time.is_zero() {
             return Ok(());
         }
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
-        fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
+        fade(&self.root, Some(0.0), 1.0, time, after)?;
         zoom(&self.root, Some(0.93), 1.0, time)
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {

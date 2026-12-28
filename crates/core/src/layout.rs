@@ -53,6 +53,15 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     out
 }
 
+/// How wide one island of a row may become at most, if the others step aside for it. `keep` and what is between the two stay.
+pub fn room<K: Copy + PartialEq>(row: &[Placed<K>], who: K, keep: K, width: f32, gap: f32, margin: f32) -> f32 {
+    let at = |k: K| row.iter().position(|p| p.kind == k);
+    let Some(a) = at(who) else { return 0.0 };
+    let b = at(keep).unwrap_or(a);
+    let stay = if a < b { &row[a + 1..=b] } else { &row[b..a] };
+    width - 2.0 * margin - stay.iter().map(|p| p.w + gap).sum::<f32>()
+}
+
 /// How many apps fit. With overflow one slot goes to the "more" button.
 pub fn fit_apps(count: usize, slot: f32, pad: f32, room: f32) -> usize {
     let slots = ((room - pad) / slot).floor().max(1.0) as usize;
@@ -155,6 +164,19 @@ mod tests {
         assert_eq!(p[0], Placed { kind: 's', x: 8.0, w: 400.0 });
         assert!(even(&p) && p.last().unwrap().x + p.last().unwrap().w <= 992.0);
         assert_eq!(p.iter().map(|p| p.kind).collect::<String>(), "spa", "the outermost gives way");
+    }
+    #[test]
+    fn what_unfolds_leaves_the_pill_alone() {
+        let r = row(&[it('w', 100.0), it('p', 200.0), it('n', 50.0), it('a', 300.0), it('s', 120.0)], 1000.0, 8.0);
+        let w = room(&r, 'a', 'p', 1000.0, 8.0, 8.0);
+        assert_eq!(w, 1000.0 - 16.0 - 208.0 - 58.0);
+        let p = grow(&r, 'a', w, 0.0, 1000.0, 8.0, 8.0);
+        assert_eq!(p.iter().map(|p| p.kind).collect::<String>(), "pna", "even at its widest");
+        assert_eq!(room(&r, 'w', 'p', 1000.0, 8.0, 8.0), 1000.0 - 16.0 - 208.0, "from the other side too");
+        // As long as there is room on that side, nothing before it moves.
+        let p = grow(&r, 'a', 380.0, 0.0, 1000.0, 8.0, 8.0);
+        assert_eq!(p[..3], r[..3]);
+        assert_eq!(p[3].x, r[3].x);
     }
     #[test]
     fn overflow_keeps_room_for_more() {

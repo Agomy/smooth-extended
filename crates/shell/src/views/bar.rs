@@ -9,6 +9,7 @@ use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
+use smooth_core::tasks::{pile, Task};
 use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
@@ -458,6 +459,14 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+fn app_icon(st: &State, id: &str, r: Rect, magnify: bool) -> Sprite {
+    let draw = match st.icon(st.cfg.bar.icons.get(id).map_or(id, |k| k.as_str())) {
+        Some(b) => Drawn::Icon(b, 1.0),
+        None => Drawn::Letter(st.app_name(id)),
+    };
+    Sprite { key: id.into(), r, draw, magnify }
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
@@ -483,12 +492,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
-            let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
-            let draw = match ui.st.icon(key) {
-                Some(b) => Drawn::Icon(b, 1.0),
-                None => Drawn::Letter(name),
-            };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
+            ui.out.sprites.push(app_icon(ui.st, &t.id, icon, true));
             if !t.windows.is_empty() {
                 let w = if on {
                     16.0
@@ -510,8 +514,21 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     }
     if n < tasks.len() {
         f.add(SLOT, |ui, r| {
-            let alert = tasks[n..].iter().any(|t| st.alert(t));
-            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
+            let rest = &tasks[n..];
+            let (on, alert) = (|t: &Task| t.windows.contains(&st.active), rest.iter().any(|t| st.alert(t)));
+            let list = pile(rest, |t| on(t) || st.alert(t));
+            let (side, gap) = ((icon * 0.46).round(), 2.0);
+            let rows = list.len().div_ceil(2);
+            let top = r.cy() - 1.0 - (rows as f32 * (side + gap) - gap) / 2.0;
+            for (i, t) in list.iter().enumerate() {
+                let wide = (list.len() - i / 2 * 2).min(2) as f32 * (side + gap) - gap;
+                let at = rect(r.cx() - wide / 2.0 + (i % 2) as f32 * (side + gap), top + (i / 2) as f32 * (side + gap), side, side);
+                ui.out.sprites.push(app_icon(ui.st, &t.id, at, false));
+            }
+            if alert || rest.iter().any(on) {
+                let col = if alert { c.warn } else { c.accent };
+                ui.out.sprites.push(Sprite { key: "dot:more".into(), r: rect(r.cx() - 8.0, r.bottom() - 6.0, 16.0, 3.4), draw: Drawn::Dot(col), magnify: false });
+            }
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }

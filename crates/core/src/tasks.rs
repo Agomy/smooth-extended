@@ -37,6 +37,23 @@ pub fn opened<'a>(before: &'a [Task], now: &'a [Task]) -> impl Iterator<Item = &
     now.iter().filter(|t| !t.windows.is_empty() && !before.iter().any(|b| b.id == t.id && !b.windows.is_empty()))
 }
 
+/// How many apps the button for the rest shows.
+pub const PILE: usize = 4;
+
+/// Which of the apps without a place of their own are in the picture that stands for them. Those that `matter` come first
+/// when there are too many, but all keep their order.
+pub fn pile(rest: &[Task], matter: impl Fn(&Task) -> bool) -> Vec<&Task> {
+    let spare = PILE.saturating_sub(rest.iter().filter(|t| matter(t)).count());
+    let mut others = 0;
+    let shown = rest.iter().filter(|t| {
+        matter(t) || {
+            others += 1;
+            others <= spare
+        }
+    });
+    shown.take(PILE).collect()
+}
+
 /// The window of an app to bring forward when one of its messages is clicked: the one in use, or else the
 /// one that was used last. `windows` are front to back.
 pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
@@ -183,6 +200,16 @@ mod tests {
     }
     fn ids(t: &[Task]) -> String {
         t.iter().map(|t| t.id.as_str()).collect()
+    }
+    #[test]
+    fn the_pile_shows_what_matters() {
+        let rest: Vec<Task> = "abcdefg".chars().map(|c| Task { id: c.into(), ..Default::default() }).collect();
+        let ids = |v: Vec<&Task>| v.iter().map(|t| t.id.as_str()).collect::<String>();
+        assert_eq!(ids(pile(&rest, |_| false)), "abcd");
+        assert_eq!(ids(pile(&rest, |t| t.id == "f")), "abcf");
+        assert_eq!(ids(pile(&rest, |t| t.id == "b")), "abcd");
+        assert_eq!(ids(pile(&rest, |_| true)), "abcd");
+        assert_eq!(ids(pile(&rest[..2], |_| false)), "ab");
     }
     #[test]
     fn steam_shortcuts_can_have_different_titles() {

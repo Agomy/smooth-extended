@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Unreleased
+
+### Better
+
+- With more apps open than fit in the bar, small pictures of the others take the place of the three dots. Point at them and the row opens out where
+  it is, with every app in it; it closes again when the pointer leaves the bar. A mark below them says that the app in use is there, or one that
+  wants something. While the row is open, what stands furthest from the pill may step out of sight.
+
 ## 0.6.0+2
 
 ### New
