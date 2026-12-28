@@ -35,7 +35,7 @@ pub enum Msg {
     Notes(os::notify::Event),
     Tray(os::tray::Event),
     Windows(os::wins::Change),
-    Stats(os::stats::Stats, Option<(os::stats::Top, Vec<os::stats::Process>)>),
+    Stats(os::stats::Stats, Vec<(os::stats::Top, Vec<os::stats::Process>)>),
     Copied(Copied),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
@@ -244,12 +244,15 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct StatsAsk {
     pub disks: bool,
     pub disk_activity: bool,
     pub gpu: bool,
-    pub top: Option<os::stats::Top>,
+    pub clock: bool,
+    /// What to list programs by. Nobody looks at any list: `idle`.
+    pub tops: Vec<os::stats::Top>,
+    pub idle: bool,
 }
 
 /// Measures the computer when asked, and lists the programs that take the most of something.
@@ -262,14 +265,12 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
             while let Ok(next) = rx.try_recv() {
                 ask = next;
             }
-            let now = s.sample(ask.disks, ask.disk_activity, ask.gpu);
-            let list = match ask.top {
-                Some(by) => Some((by, s.top(6, by))),
-                None => {
-                    s.clear_top();
-                    None
-                }
-            };
+            let mut now = s.sample(ask.disks, ask.disk_activity, ask.gpu);
+            now.clock = s.clock(ask.clock);
+            let list = s.tops(crate::views::widgets::LISTED, &ask.tops);
+            if ask.idle {
+                s.clear_top();
+            }
             link.send(Msg::Stats(now, list));
         }
     });

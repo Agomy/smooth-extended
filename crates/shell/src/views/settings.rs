@@ -217,6 +217,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.games.step_aside {
                 l.toggle(tr("Keep the other screens going"), tr("The bar stays in use on screens without the game. Costs a little power"), cfg.games.only_there, |c| c.games.only_there ^= true);
             }
+            l.toggle(tr("Open the dashboard again"), tr("At the next start, where it was, unless you closed it"), cfg.dashboard.again, |c| c.dashboard.again ^= true);
         }
         Page::Look => {
             l.section(tr("Glass"));

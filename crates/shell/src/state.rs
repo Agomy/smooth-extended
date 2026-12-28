@@ -37,6 +37,8 @@ pub enum What {
     Switcher,
     Quick(Quick),
     Widget(Island),
+    /// A part of the dashboard.
+    Dash(Island),
     Weather,
     /// The windows of one app.
     Windows(String),
@@ -244,6 +246,8 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    /// Open the dashboard on this screen, or close it.
+    Dash(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -366,6 +370,27 @@ pub struct Card {
     pub cover: Option<Cover>,
 }
 
+/// The programs that take the most of something, and which colour each has.
+#[derive(Clone, Debug, Default)]
+pub struct List {
+    pub programs: Vec<os::stats::Process>,
+    pub colours: smooth_core::parts::Colours,
+}
+impl List {
+    pub fn set(&mut self, programs: Vec<os::stats::Process>) {
+        self.colours.list(programs.iter().map(|p| p.exe.as_str()));
+        self.programs = programs;
+    }
+}
+
+/// Everything the dashboard draws curves of, at one time.
+pub struct Moment {
+    pub at: Instant,
+    pub stats: os::stats::Stats,
+}
+/// How many of them are kept: one a second, so five minutes.
+pub const MOMENTS: usize = 300;
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -415,8 +440,12 @@ pub struct State {
     pub cores: Vec<VecDeque<os::stats::Core>>,
     pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
-    pub top: Vec<os::stats::Process>,
-    pub top_colours: smooth_core::parts::Colours,
+    /// The programs that take the most of something, for the panels that are open.
+    pub lists: HashMap<os::stats::Top, List>,
+    /// The last minutes, while the dashboard is open.
+    pub past: VecDeque<Moment>,
+    /// The name of the processor, once somebody has asked for it.
+    pub processor: String,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -510,8 +539,9 @@ impl State {
             cores: vec![],
             gpu: Default::default(),
             traffic: Default::default(),
-            top: vec![],
-            top_colours: Default::default(),
+            lists: Default::default(),
+            past: Default::default(),
+            processor: String::new(),
             notes: vec![],
             notes_denied: false,
             toast: None,
@@ -550,6 +580,20 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+        }
+    }
+    /// The programs that take the most of this.
+    pub fn list(&self, by: os::stats::Top) -> &[os::stats::Process] {
+        self.lists.get(&by).map_or(&[], |l| &l.programs)
+    }
+    /// One more moment for the dashboard. After a pause the curves begin anew, as they have one point for each second.
+    pub fn remember(&mut self, now: Instant) {
+        if self.past.back().is_some_and(|m| now.saturating_duration_since(m.at) > Duration::from_secs(5)) {
+            self.past.clear();
+        }
+        self.past.push_back(Moment { at: now, stats: self.stats.clone() });
+        while self.past.len() > MOMENTS {
+            self.past.pop_front();
         }
     }
     pub fn today(&self) -> Date {

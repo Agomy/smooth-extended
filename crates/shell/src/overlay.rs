@@ -138,6 +138,30 @@ pub enum Slot {
     Bar(Island),
 }
 
+pub fn shadow(st: &State) -> f32 {
+    if st.pal.dark {
+        1.0
+    } else {
+        0.55
+    }
+}
+/// What glass is made of. `keep` has the picture of the wallpaper, which must live as long as it.
+pub fn glass(gfx: &Rc<Gfx>, st: &State, scale: f32, solid: bool, wall: Option<&Rc<Bitmap>>, keep: &mut Option<Layer>) -> Result<GlassStyle> {
+    let backdrop = match wall {
+        _ if solid => Backdrop::Solid,
+        Some(b) => {
+            let l = gfx.layer()?;
+            l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
+            l.stretch()?;
+            let brush = l.brush().cast()?;
+            *keep = Some(l);
+            Backdrop::Wallpaper(brush)
+        }
+        None => Backdrop::Live,
+    };
+    GlassStyle::new(gfx, backdrop, scale, shadow(st))
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -225,7 +249,7 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, shadow(st))?,
             wall: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -259,13 +283,6 @@ impl Overlay {
         win::visible(input, true);
         Ok(o)
     }
-    fn shadow(st: &State) -> f32 {
-        if st.pal.dark {
-            1.0
-        } else {
-            0.55
-        }
-    }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
         (x as f32 / self.scale, y as f32 / self.scale)
@@ -277,19 +294,7 @@ impl Overlay {
 
     /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
     pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
-        let backdrop = match wall {
-            _ if solid => Backdrop::Solid,
-            Some(b) => {
-                let l = self.gfx.layer()?;
-                l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
-                l.stretch()?;
-                let brush = l.brush().cast()?;
-                self.wall = Some(l);
-                Backdrop::Wallpaper(brush)
-            }
-            None => Backdrop::Live,
-        };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+        self.style = glass(&self.gfx, st, self.scale, solid, wall, &mut self.wall)?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
@@ -909,7 +914,6 @@ impl Overlay {
     pub fn vanish(&self, gone: bool) {
         win::visible(self.input, !gone);
     }
-
     /// The same, but only when that changes: a panel opened in the game in the meantime stays.
     pub fn stand_out(&mut self, out: bool) {
         if std::mem::replace(&mut self.out, out) != out {

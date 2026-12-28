@@ -77,7 +77,7 @@ impl Watch {
         }
         let time = old.map_or(1.0, |(t, _)| (now - *t).as_secs_f32().max(0.001));
         self.0.push_back((now, seen));
-        let mut out: Vec<_> = by_exe.into_iter().map(|(exe, (bytes, count))| Process { exe, load: bytes as f32 / time, memory: 0, full: 0, count }).collect();
+        let mut out: Vec<_> = by_exe.into_iter().map(|(exe, (bytes, count))| Process { exe, load: bytes as f32 / time, count, ..Default::default() }).collect();
         out.retain(|p| p.load >= LEAST);
         out.sort_by(|a, b| b.load.total_cmp(&a.load).then_with(|| a.exe.cmp(&b.exe)));
         out.truncate(n);

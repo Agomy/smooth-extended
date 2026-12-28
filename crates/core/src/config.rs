@@ -142,6 +142,7 @@ pub struct Config {
     pub search: SearchCfg,
     pub alerts: Alerts,
     pub games: Games,
+    pub dashboard: Dashboard,
     pub feeds: Feeds,
     pub ai: Ai,
 }
@@ -284,6 +285,16 @@ pub struct Games {
     /// Do so only on the screen of the game: the bars of the others go on as ever.
     pub only_there: bool,
     pub exes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dashboard {
+    /// Open now, and where: the name Windows has for that screen.
+    pub open: bool,
+    pub screen: String,
+    /// Open it again at the next start if it was open.
+    pub again: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -444,6 +455,7 @@ impl Config {
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
+            dashboard: section(&t, "dashboard"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
         };

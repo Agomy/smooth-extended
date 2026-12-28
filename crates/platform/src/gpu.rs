@@ -186,7 +186,7 @@ impl Watch {
         let mut out: Vec<Process> = by_exe
             .into_iter()
             .filter(|(_, e)| e.1 > 0)
-            .map(|(exe, (spent, memory, count))| Process { exe, load: if past > 0 { busiest(&spent, past) } else { 0.0 }, memory, full: 0, count })
+            .map(|(exe, (spent, memory, count))| Process { exe, load: if past > 0 { busiest(&spent, past) } else { 0.0 }, memory, count, ..Default::default() })
             .collect();
         out.sort_by_key(|p| std::cmp::Reverse(p.memory));
         out.truncate(n);

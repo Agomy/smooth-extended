@@ -11,11 +11,19 @@ use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::gpu::Gpu;
 use smooth_platform::media::{Button, Cmd, Player};
-use smooth_platform::stats::{Core, Top};
+use smooth_platform::stats::{Core, Disk, Top};
 use smooth_platform::wins::Win;
 
-const PAD: f32 = 18.0;
+pub const PAD: f32 = 18.0;
 const TOP: usize = 6;
+/// The most that are asked for. The dashboard has room for more, except where each has a colour.
+pub const LISTED: usize = 10;
+/// How high a program is in its list, and what stands above them.
+const ROW: f32 = 38.0;
+const LIST_HEAD: f32 = 34.0;
+/// A disk with what is read from it and written to it, and the note below the programs that do.
+const DISK: f32 = 98.0;
+const NOTE: f32 = 38.0;
 const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
@@ -41,7 +49,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
                 let list = if st.stats.net_programs { 12.0 + 34.0 + (TOP + 1) as f32 * 38.0 } else { 0.0 };
                 (340.0, (PAD * 2.0 + 30.0 + 150.0 + 66.0 + list).min(max))
             }
-            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+            Island::Disk => (366.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * DISK + 52.0 + LIST_HEAD + TOP as f32 * ROW + NOTE).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -56,12 +64,25 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
-fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
+pub fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
     let w = ui.p.measure(right, 12.5, 400) + 4.0;
     ui.right(right, h.cut_right(w), 12.5, 400, ui.c.dim);
     ui.text(s, h, 15.0, 600, ui.c.text);
+}
+
+/// The same for what the dashboard shows as well, with the way there.
+fn head(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
+    let b = rect(a.right() - 22.0, a.y - 2.0, 28.0, 28.0);
+    let mut t = *a;
+    if !right.is_empty() {
+        t.cut_right(28.0);
+    }
+    title(ui, &mut t, s, right);
+    a.cut_top(30.0);
+    let name = tr("Open the dashboard");
+    ui.icon_button(b, g::EXPAND, name, Act::Dash(true)).tip = Some(name.into());
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
@@ -82,22 +103,22 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match i {
         Island::Memory => {
             let s = &st.stats;
-            title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
-            shares(ui, &mut a, tr("in use"), s.mem_used, s.mem_total);
-            top(ui, a, Top::Memory);
+            head(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
+            shares(ui, &mut a, tr("in use"), s.mem_used, s.mem_total, Top::Memory);
+            top(ui, a, Top::Memory, room(a.h, Top::Memory, TOP));
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
+            head(ui, &mut a, tr("Processor"), "");
             load(ui, &mut a, st.stats.cpu, &st.cpu);
             cores(ui, a.cut_top(cores_height(st)));
-            top(ui, a, Top::Cpu);
+            top(ui, a, Top::Cpu, room(a.h, Top::Cpu, TOP));
         }
         Island::Gpu => {
             let Some(g) = &st.stats.gpu else {
                 title(ui, &mut a, tr("Graphics card"), "");
                 return ui.text(tr("No graphics card found"), a, 13.0, 400, c.dim);
             };
-            title(ui, &mut a, tr("Graphics card"), &g.name);
+            head(ui, &mut a, tr("Graphics card"), &g.name);
             load(ui, &mut a, g.load, &st.gpu);
             let all = sensors(st, g);
             if !all.is_empty() {
@@ -110,11 +131,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 }
                 a.cut_top(12.0);
             }
-            shares(ui, &mut a, &format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), g.mem_used, g.mem_total);
-            top(ui, a, Top::Gpu);
+            shares(ui, &mut a, &format!("{} / {}", bytes(g.mem_used), bytes(g.mem_total)), g.mem_used, g.mem_total, Top::Gpu);
+            top(ui, a, Top::Gpu, room(a.h, Top::Gpu, TOP));
         }
         Island::Network => {
-            title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
+            head(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
             let r = a.cut_top(138.0);
             a.cut_top(12.0);
             ui.card(r);
@@ -135,28 +156,29 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
             if st.stats.net_programs {
                 a.cut_top(12.0);
-                top(ui, a, Top::Network);
+                top(ui, a, Top::Network, room(a.h, Top::Network, TOP));
             }
         }
         Island::Disk => {
-            title(ui, &mut a, tr("Disks"), "");
+            head(ui, &mut a, tr("Disks"), "");
             a.cut_top(4.0);
             for d in &st.stats.disks {
-                let r = a.cut_top(72.0).inset(0.0, 4.0);
+                let r = a.cut_top(DISK).inset(0.0, 4.0);
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
-                let name = if d.label.is_empty() { format!("{} {}:", tr("Disk"), d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
-                let mut t = q.cut_top(20.0);
-                ui.right(&format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free))), t.cut_right(180.0), 12.0, 400, c.dim);
-                ui.text(&name, t, 13.0, 600, c.text);
-                let b = rect(q.x, q.bottom() - 10.0, q.w, 7.0);
-                let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
-                ui.p.fill(b, 3.5, c.track);
-                ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
-                ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+                disk(ui, &mut q, d);
+                q.cut_top(10.0);
+                for (r, (l, v, col)) in q.cut_top(20.0).columns(2, 10.0).into_iter().zip([(tr("Read"), d.read, c.accent), (tr("Write"), d.written, c.second())]) {
+                    flow(ui, r, l, v, col);
+                }
+                ui.spot(r, &disk_name(d), 16.0, Act::Url(format!("{}:\\", d.letter)));
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
+            a.cut_top(12.0);
+            let note = a.cut_bottom(NOTE);
+            top(ui, a, Top::Disk, room(a.h, Top::Disk, TOP));
+            access_note(ui, note);
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
@@ -189,6 +211,38 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+pub fn disk_name(d: &Disk) -> String {
+    if d.label.is_empty() {
+        format!("{} {}:", tr("Disk"), d.letter)
+    } else {
+        format!("{} ({}:)", d.label, d.letter)
+    }
+}
+/// The name of a disk, how much of it is free, and how full it is.
+pub fn disk(ui: &mut Ui, a: &mut Rect, d: &Disk) {
+    let c = ui.c;
+    let mut t = a.cut_top(20.0);
+    let says = format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free)));
+    ui.right(&says, t.cut_right(ui.p.measure(&says, 12.0, 400) + 6.0), 12.0, 400, c.dim);
+    ui.text(&disk_name(d), t, 13.0, 600, c.text);
+    a.cut_top(5.0);
+    let b = a.cut_top(7.0);
+    let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
+    ui.p.fill(b, 3.5, c.track);
+    ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
+}
+/// One direction of something that flows, in one line, with the colour of its curve.
+pub fn flow(ui: &mut Ui, r: Rect, name: &str, v: f64, col: Color) {
+    ui.p.circle(r.x + 4.0, r.cy(), 4.0, col);
+    let w = ui.p.measure(name, 12.0, 400) + 22.0;
+    ui.text(name, rect(r.x + 14.0, r.y, w - 14.0, r.h), 12.0, 400, ui.c.dim);
+    ui.text(&speed(v), rect(r.x + w, r.y, r.w - w, r.h), 13.0, 600, ui.c.text);
+}
+/// What the list of programs by their reading and writing leaves open.
+pub fn access_note(ui: &mut Ui, r: Rect) {
+    ui.para(tr("Includes the cache and what programs exchange with each other"), rect(r.x, r.y + 6.0, r.w, r.h - 6.0), 11.5, ui.c.faint);
+}
+
 /// How busy something is, now and in the last minute.
 fn load(ui: &mut Ui, a: &mut Rect, v: f32, past: &std::collections::VecDeque<f32>) {
     let c = ui.c;
@@ -202,7 +256,7 @@ fn load(ui: &mut Ui, a: &mut Rect, v: f32, past: &std::collections::VecDeque<f32
     ui.p.chart(r, &h, 2.0, load_color(&c, v), true);
 }
 /// What the graphics card says about itself. Many leave something out.
-fn sensors(st: &State, g: &Gpu) -> Vec<(&'static str, String)> {
+pub fn sensors(st: &State, g: &Gpu) -> Vec<(&'static str, String)> {
     let temp = g.temp.map(|t| (tr("Temperature"), degrees(st, t)));
     let fan = g.fan.map(|n| (tr("Fan"), tr("{} rpm").replace("{}", &n.to_string())));
     let power = g.power.map(|p| (tr("Power draw"), percent(p)));
@@ -210,23 +264,28 @@ fn sensors(st: &State, g: &Gpu) -> Vec<(&'static str, String)> {
 }
 
 /// The colour of a program in the picture of the memory.
-fn part_color(st: &State, c: &Palette, exe: &str) -> Color {
+fn part_color(st: &State, c: &Palette, exe: &str, by: Top) -> Color {
     let (colours, other) = c.parts();
-    st.top_colours.of(exe).and_then(|n| colours.get(n).copied()).unwrap_or(other)
+    st.lists.get(&by).and_then(|l| l.colours.of(exe)).and_then(|n| colours.get(n).copied()).unwrap_or(other)
+}
+/// How many programs a list of this height shows, below its title and above what is left.
+pub fn room(h: f32, by: Top, most: usize) -> usize {
+    let rest = matches!(by, Top::Memory | Top::Gpu | Top::Network) as usize;
+    (((h - LIST_HEAD + 1.0) / ROW) as usize).saturating_sub(rest).min(if matches!(by, Top::Memory | Top::Gpu) { TOP } else { most })
 }
 /// The memory in use that belongs to no program of the list.
-fn everything_else(st: &State, used: u64) -> u64 {
-    parts::rest(used, st.top.iter().take(TOP).map(|p| p.memory))
+fn everything_else(st: &State, used: u64, by: Top, n: usize) -> u64 {
+    parts::rest(used, st.list(by).iter().take(n).map(|p| p.memory))
 }
 /// The traffic that belongs to no program of the list, over the same time as theirs.
-fn other_traffic(st: &State) -> f64 {
+fn other_traffic(st: &State, n: usize) -> f64 {
     let last: Vec<f64> = st.traffic.iter().rev().take(3).map(|t| (t.0 + t.1) as f64).collect();
     let all = last.iter().sum::<f64>() / last.len().max(1) as f64;
-    (all - st.top.iter().take(TOP).map(|p| p.load as f64).sum::<f64>()).max(0.0)
+    (all - st.list(Top::Network).iter().take(n).map(|p| p.load as f64).sum::<f64>()).max(0.0)
 }
 /// The memory as a bar: a part for each program of the list, in its order, then everything else. What is left empty is free.
-fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64) {
-    let (st, c) = (ui.st, ui.c);
+fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64, by: Top) {
+    let c = ui.c;
     let v = used as f32 / total.max(1) as f32;
     let r = a.cut_top(80.0);
     a.cut_top(12.0);
@@ -237,11 +296,15 @@ fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64) {
     // The parts keep their colours, so this is what turns yellow and red.
     ui.text(&s, rect(q.x, q.y + 11.0, w, 32.0), 26.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
     ui.text(says, rect(q.x + w, q.y + 20.0, q.w - w, 18.0), 12.5, 400, c.dim);
-    let b = rect(q.x, r.bottom() - 27.0, q.w, 13.0);
+    parts_bar(ui, rect(q.x, r.bottom() - 27.0, q.w, 13.0), used, total, by, TOP);
+}
+/// Only that bar, with `n` programs.
+pub fn parts_bar(ui: &mut Ui, b: Rect, used: u64, total: u64, by: Top, n: usize) {
+    let (st, c) = (ui.st, ui.c);
     ui.p.fill(b, 4.0, c.track);
-    let programs = st.top.iter().take(TOP).map(|p| (p.memory, part_color(st, &c, &p.exe)));
+    let programs = st.list(by).iter().take(n).map(|p| (p.memory, part_color(st, &c, &p.exe, by)));
     let mut x = b.x;
-    for (n, col) in programs.chain([(everything_else(st, used), c.parts().1)]) {
+    for (n, col) in programs.chain([(everything_else(st, used, by, n), c.parts().1)]) {
         let w = b.w * n as f32 / total.max(1) as f32;
         // A gap between two parts, but nothing disappears in it.
         let p = rect(x, b.y, (w - 1.0).max(1.0).min(b.right() - x), b.h);
@@ -256,7 +319,7 @@ fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64) {
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.
-fn share(v: f32) -> String {
+pub fn share(v: f32) -> String {
     let p = v * 100.0;
     let s = if p < 9.95 { format!("{p:.1}") } else { format!("{p:.0}") };
     smooth_core::i18n::percent(if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s })
@@ -338,17 +401,17 @@ fn tenths(v: f32) -> String {
     }
 }
 
-fn top(ui: &mut Ui, mut a: Rect, by: Top) {
+pub fn top(ui: &mut Ui, mut a: Rect, by: Top, n: usize) {
     let (st, c) = (ui.st, ui.c);
     // The parts of what the bar above shows.
     let whole = match by {
         Top::Memory => Some(st.stats.mem_used),
         Top::Gpu => Some(st.stats.gpu.as_ref().map_or(0, |g| g.mem_used)),
-        Top::Cpu | Top::Network => None,
+        Top::Cpu | Top::Network | Top::Disk => None,
     };
     let (memory, network) = (whole.is_some(), by == Top::Network);
     let value = |p: &smooth_platform::stats::Process| match by {
-        Top::Network => speed(p.load as f64),
+        Top::Network | Top::Disk => speed(p.load as f64),
         Top::Cpu => share(p.load),
         _ => bytes(p.memory),
     };
@@ -358,6 +421,8 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
             tr("Takes the most memory")
         } else if network {
             tr("Moves the most data")
+        } else if by == Top::Disk {
+            tr("Reads and writes the most")
         } else {
             tr("Works the hardest")
         },
@@ -371,8 +436,9 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
         ui.right("↓ + ↑", head, 12.5, 400, c.faint);
     }
     a.cut_top(6.0);
-    for p in st.top.iter().take(TOP) {
-        let mut r = a.cut_top(38.0);
+    let rest = if network { Some(speed(other_traffic(st, n))) } else { whole.map(|w| bytes(everything_else(st, w, by, n))) };
+    for p in st.list(by).iter().take(n) {
+        let mut r = a.cut_top(ROW);
         let menu = Act::Open(What::Menu(Menu::Program(p.exe.clone(), p.count)));
         let act = match st.windows_of_program(&p.exe).first() {
             Some(w) => Act::Window(*w),
@@ -384,7 +450,7 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
         s.alt = menu;
         s.detail = value(p);
         if memory {
-            ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe));
+            ui.p.circle(r.x + 4.0, r.cy(), 4.0, part_color(st, &c, &p.exe, by));
             r.cut_left(17.0);
         }
         ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
@@ -405,11 +471,15 @@ fn top(ui: &mut Ui, mut a: Rect, by: Top) {
             ui.text(&tr("{} active").replace("{}", &share(p.load)), rect(r.x, r.y + 19.0, r.w, 15.0), 11.0, 400, c.dim);
             r = rect(r.x, r.y + 2.0, r.w, 18.0);
         }
+        if by == Top::Disk {
+            let s = tr("{} read · {} written").replacen("{}", &speed(p.read as f64), 1).replacen("{}", &speed(p.written as f64), 1);
+            ui.text(&s, rect(r.x, r.y + 19.0, r.w, 15.0), 11.0, 400, c.dim);
+            r = rect(r.x, r.y + 2.0, r.w, 18.0);
+        }
         ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
     }
-    let rest = if network { Some(speed(other_traffic(st))) } else { whole.map(|w| bytes(everything_else(st, w))) };
-    if let Some(rest) = rest.filter(|_| !st.top.is_empty()) {
-        let mut r = a.cut_top(38.0);
+    if let Some(rest) = rest.filter(|_| !st.list(by).is_empty()) {
+        let mut r = a.cut_top(ROW);
         if memory {
             ui.p.circle(r.x + 4.0, r.cy(), 4.0, c.parts().1);
             r.cut_left(17.0);

@@ -23,6 +23,9 @@ pub struct Disk {
     pub total: u64,
     /// How much of the time the drive it is on was at work, 0–1.
     pub busy: f32,
+    /// Bytes per second, of that drive as well.
+    pub read: f64,
+    pub written: f64,
 }
 /// The load of the threads of a core, 0–1. Some cores have only one.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -53,19 +56,22 @@ pub struct Stats {
     pub net_programs: bool,
     /// Only if it was asked for, and if there is one.
     pub gpu: Option<Gpu>,
+    /// How fast the processor runs, in GHz. Only if it was asked for.
+    pub clock: Option<f32>,
 }
 /// What the programs are listed by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Top {
     Memory,
     Cpu,
     Gpu,
     Network,
+    Disk,
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub exe: String,
-    /// Its part of the processor, or of the graphics card if that was asked for. For the network, bytes per second, both ways together.
+    /// Its part of the processor, or of the graphics card if that was asked for. For the network and the disks, bytes per second, both ways together.
     pub load: f32,
     /// What it alone has in the memory right now, as in Task Manager. Not what it has reserved: much of that may lie on the disk.
     /// For the graphics card, what it has there.
@@ -74,6 +80,9 @@ pub struct Process {
     pub full: usize,
     /// How many processes it has.
     pub count: usize,
+    /// The two ways, for the disks.
+    pub read: f32,
+    pub written: f32,
 }
 
 #[derive(Default)]
@@ -83,8 +92,8 @@ pub struct Sampler {
     logical: Vec<(i64, i64)>,
     cores: Vec<u64>,
     net: Option<(u64, u64, Instant)>,
-    /// Idle time and clock of each drive, by its number.
-    drives: HashMap<u32, (i64, i64)>,
+    /// What each drive has done, by its number.
+    drives: HashMap<u32, Work>,
     /// `(creation_time, kernel + user)` per PID for `top()`.
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
@@ -93,6 +102,25 @@ pub struct Sampler {
     top_at: Option<Instant>,
     gpu: crate::gpu::Watch,
     network: crate::traffic::Watch,
+    access: crate::access::Watch,
+    clock: Option<crate::clock::Clock>,
+}
+
+/// Idle time and clock of a drive, and the bytes read from it and written to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Work {
+    time: (i64, i64),
+    read: i64,
+    written: i64,
+}
+impl Work {
+    /// How busy it was since then, and the bytes per second in both directions.
+    fn since(self, was: Work) -> (f32, f64, f64) {
+        // The clock counts tenths of a microsecond.
+        let secs = (self.time.1 - was.time.1) as f64 / 1e7;
+        let rate = |now: i64, was: i64| if secs > 0.0 { (now - was).max(0) as f64 / secs } else { 0.0 };
+        (busy(was.time, self.time), rate(self.read, was.read), rate(self.written, was.written))
+    }
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -109,7 +137,7 @@ fn cpu_times() -> (u64, u64) {
 
 /// Ask Windows for a list of any length. It is made of parts that begin at multiples of 8.
 /// The loads are only given to a buffer that holds a whole number of them, 48 bytes each.
-fn list(what: SYSTEM_INFORMATION_CLASS) -> Vec<u64> {
+pub(crate) fn list(what: SYSTEM_INFORMATION_CLASS) -> Vec<u64> {
     let (mut b, mut n) = (vec![0u64; 6 * 100], 0u32);
     for _ in 0..8 {
         let r = unsafe { NtQuerySystemInformation(what, b.as_mut_ptr() as _, (b.len() * 8) as u32, &mut n) };
@@ -125,7 +153,7 @@ fn list(what: SYSTEM_INFORMATION_CLASS) -> Vec<u64> {
     }
     vec![]
 }
-fn read<T: Copy>(b: &[u64], at: usize) -> Option<T> {
+pub(crate) fn read<T: Copy>(b: &[u64], at: usize) -> Option<T> {
     // Every bit pattern is fine for what is read here: numbers and pointers nobody follows.
     (at + size_of::<T>() <= size_of_val(b)).then(|| unsafe { (b.as_ptr() as *const u8).add(at).cast::<T>().read_unaligned() })
 }
@@ -235,7 +263,21 @@ impl Sampler {
             up,
             net_programs: crate::traffic::counts(),
             gpu: if gpu { self.gpu.sample() } else { None },
+            clock: None,
         }
+    }
+    /// The speed of the processor, or nothing and no trace of it if that is not wanted.
+    pub fn clock(&mut self, wanted: bool) -> Option<f32> {
+        if !wanted {
+            self.clock = None;
+            return None;
+        }
+        if self.clock.is_none() {
+            self.clock = crate::clock::Clock::new();
+            // It takes two looks.
+            return None;
+        }
+        self.clock.as_ref()?.now()
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -243,9 +285,9 @@ impl Sampler {
         let mut seen = std::collections::HashMap::new();
         for d in disks {
             let Some(n) = drive(d.letter) else { continue };
-            let Some(now) = seen.get(&n).copied().or_else(|| drive_times(n)) else { continue };
+            let Some(now) = seen.get(&n).copied().or_else(|| drive_work(n)) else { continue };
             seen.insert(n, now);
-            d.busy = self.drives.get(&n).map_or(0.0, |was| busy(*was, now));
+            (d.busy, d.read, d.written) = self.drives.get(&n).map_or((0.0, 0.0, 0.0), |was| now.since(*was));
         }
         self.drives = seen;
     }
@@ -258,25 +300,45 @@ impl Sampler {
         self.top_at = None;
         self.gpu.clear_top();
         self.network.clear();
+        self.access.clear();
     }
 
-    /// The hungriest programs, processes of one program added together.
-    pub fn top(&mut self, n: usize, by: Top) -> Vec<Process> {
-        if by == Top::Gpu {
-            return self.gpu.top(n);
-        }
-        if by == Top::Network {
-            return self.network.top(n);
-        }
-        let by_memory = by == Top::Memory;
+    /// The hungriest programs by each of these, processes of one program added together.
+    pub fn tops(&mut self, n: usize, by: &[Top]) -> Vec<(Top, Vec<Process>)> {
+        let wanted = |t| by.contains(&t);
+        // Both are read at once: a second look right after the first would have no time to compare over.
+        let programs = if wanted(Top::Cpu) || wanted(Top::Memory) { self.programs(wanted(Top::Cpu)) } else { vec![] };
+        by.iter()
+            .map(|t| {
+                let mut list = match t {
+                    Top::Gpu => self.gpu.top(n),
+                    Top::Network => self.network.top(n),
+                    Top::Disk => self.access.top(n),
+                    Top::Memory | Top::Cpu => programs.clone(),
+                };
+                match t {
+                    Top::Memory => list.sort_by_key(|p| std::cmp::Reverse(p.memory)),
+                    Top::Cpu => list.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory))),
+                    _ => {}
+                }
+                list.truncate(n);
+                (*t, list)
+            })
+            .collect()
+    }
+    /// All programs that can be read. `threads`: also how many of theirs are at their limit.
+    fn programs(&mut self, with_threads: bool) -> Vec<Process> {
         let now = Instant::now();
         // When the widget was closed (e.g. with no stats island on the bar), old deltas are stale.
         if self.top_at.is_some_and(|t| now.saturating_duration_since(t) > Duration::from_secs(5)) {
-            self.clear_top();
+            self.per_process.clear();
+            self.per_thread.clear();
+            self.process_total = 0;
+            self.top_at = None;
         }
         let mut by_exe: HashMap<String, (f32, u64, usize, usize)> = HashMap::new();
         let mut busy_threads: HashMap<u32, usize> = HashMap::new();
-        if !by_memory {
+        if with_threads {
             let past = now.saturating_duration_since(self.top_at.unwrap_or(now)).as_nanos() as i64 / 100;
             let all = threads();
             for (id, pid, t) in &all {
@@ -285,6 +347,9 @@ impl Sampler {
                 }
             }
             self.per_thread = all.into_iter().map(|t| (t.0, t.2)).collect();
+        } else {
+            // By the next time they would be from another moment than the rest.
+            self.per_thread.clear();
         }
         let mut seen = HashMap::with_capacity(self.per_process.len());
         let (_, total) = cpu_times();
@@ -321,14 +386,7 @@ impl Sampler {
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
-        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory, full, count))| Process { exe, load: cpu, memory, full, count }).collect();
-        if by_memory {
-            out.sort_by_key(|p| std::cmp::Reverse(p.memory));
-        } else {
-            out.sort_by(|a, b| b.load.total_cmp(&a.load).then(b.memory.cmp(&a.memory)));
-        }
-        out.truncate(n);
-        out
+        by_exe.into_iter().map(|(exe, (cpu, memory, full, count))| Process { exe, load: cpu, memory, full, count, ..Default::default() }).collect()
     }
 }
 
@@ -391,8 +449,8 @@ fn ask<T: Default>(path: &str, code: u32) -> Option<T> {
 fn drive(letter: char) -> Option<u32> {
     ask::<STORAGE_DEVICE_NUMBER>(&format!(r"\\.\{letter}:"), IOCTL_STORAGE_GET_DEVICE_NUMBER).map(|d| d.DeviceNumber)
 }
-fn drive_times(n: u32) -> Option<(i64, i64)> {
-    ask::<DISK_PERFORMANCE>(&format!(r"\\.\PhysicalDrive{n}"), IOCTL_DISK_PERFORMANCE).map(|p| (p.IdleTime, p.QueryTime))
+fn drive_work(n: u32) -> Option<Work> {
+    ask::<DISK_PERFORMANCE>(&format!(r"\\.\PhysicalDrive{n}"), IOCTL_DISK_PERFORMANCE).map(|p| Work { time: (p.IdleTime, p.QueryTime), read: p.BytesRead, written: p.BytesWritten })
 }
 
 /// The letters of the disks that are built in, or behave like it.
@@ -411,7 +469,7 @@ pub fn disks() -> Vec<Disk> {
             GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None).ok()?;
             let mut b = [0u16; 64];
             let _ = GetVolumeInformationW(&root, Some(&mut b), None, None, None, None);
-            (total > 0).then(|| Disk { letter, label: crate::util::text(&b), free, total, busy: 0.0 })
+            (total > 0).then(|| Disk { letter, label: crate::util::text(&b), free, total, ..Default::default() })
         })
         .collect()
 }
@@ -430,6 +488,24 @@ mod tests {
         assert_eq!(busy((500, 900), (1, 2)), 0.0);
     }
     #[test]
+    fn a_drive_tells_what_it_read_and_wrote() {
+        let at = |idle, clock, read, written| Work { time: (idle, clock), read, written };
+        // Half a second, a quarter of it at work.
+        assert_eq!(at(3_750_000, 5_000_000, 4000, 100).since(at(0, 0, 1000, 100)), (0.25, 6000.0, 0.0));
+        assert_eq!(at(0, 100, 5, 5).since(at(0, 100, 0, 0)), (0.0, 0.0, 0.0), "no time has passed");
+        assert_eq!(at(0, 10_000_000, 5, 5).since(at(0, 0, 900, 900)).1, 0.0, "another drive has its number");
+    }
+    #[test]
+    fn several_lists_are_read_at_once() {
+        let mut s = Sampler::default();
+        s.tops(5, &[Top::Memory]);
+        std::thread::sleep(Duration::from_millis(50));
+        let all = s.tops(5, &[Top::Memory, Top::Cpu, Top::Disk]);
+        assert_eq!(all.iter().map(|l| l.0).collect::<Vec<_>>(), [Top::Memory, Top::Cpu, Top::Disk]);
+        assert!(all[0].1.is_sorted_by(|a, b| a.memory >= b.memory) && all[1].1.is_sorted_by(|a, b| a.load >= b.load));
+        assert!(all[0].1.len() == 5 && all[1].1.iter().all(|p| (0.0..=1.0).contains(&p.load)));
+    }
+    #[test]
     fn a_core_is_as_busy_as_the_busier_of_its_threads() {
         let core = |first, second| Core { first, second };
         assert_eq!(per_core(&[0b0011, 0b1100], &[1.0, 0.0, 0.2, 0.3]), [core(1.0, Some(0.0)), core(0.2, Some(0.3))]);
@@ -445,13 +521,13 @@ mod tests {
         assert!(!full(None, (5, 195), 100));
         // One that works all the time, in this very process.
         let mut s = Sampler::default();
-        s.top(1000, Top::Cpu);
+        s.tops(1000, &[Top::Cpu]);
         let t = Instant::now();
         while t.elapsed() < Duration::from_millis(400) {
             std::hint::spin_loop();
         }
         let me = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
-        let all = s.top(1000, Top::Cpu);
+        let all = s.tops(1000, &[Top::Cpu]).remove(0).1;
         let p = all.iter().find(|p| p.exe.to_lowercase() == me).unwrap();
         assert!(p.load > 0.0 && threads().iter().any(|t| t.1 == std::process::id()));
     }
@@ -492,7 +568,7 @@ mod tests {
     #[test]
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
-        s.drives.insert(0, (10, 20));
+        s.drives.insert(0, Work::default());
         let out = s.sample(false, false, false);
         assert!(out.disks.is_empty());
         assert!(s.drives.is_empty());

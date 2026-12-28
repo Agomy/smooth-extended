@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb] [screen=1920x1138]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -68,7 +68,8 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = paint(&gfx, &st, &list, scale, name == "crowd-spread")?;
+            let screen = val("screen").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            let (w, h, px) = if name == "dash" { dash(&gfx, &st, screen.unwrap_or((1920.0, 1138.0)))? } else { paint(&gfx, &st, &list, scale, name == "crowd-spread")? };
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -88,6 +89,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
         // More apps than there is room for.
         "crowd" | "crowd-spread" => {
             st.cfg.bar.order = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
@@ -236,12 +238,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
-            Some(("widget", "network")) => {
-                for (p, v) in st.top.iter_mut().zip([4.1e5, 9.2e4, 3.1e4, 8e3, 3e3, 1e3]) {
-                    p.load = v;
-                }
-                What::Widget(Island::Network)
-            }
+            Some(("dash", i)) => What::Dash(island(i)?),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -482,6 +479,20 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     });
     out
 }
+/// The whole dashboard on a screen of this many pixels, without the bar.
+fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<u8>)> {
+    use smooth_core::dash;
+    let scale = dash::zoom(1.14, 1.0, w, h);
+    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale };
+    let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
+        p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
+        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h)) {
+            glass(p, st, r, views::radius(&What::Dash(i), r.h));
+            view(p, st, ctx, &What::Dash(i), r);
+        }
+    })?;
+    Ok((w as u32, h as u32, px))
+}
 /// `spread`: the bar with all apps out.
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, spread: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
@@ -649,7 +660,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.mode = Some(os::power::Mode::Balanced);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
-    let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
+    let disk =
+        |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy, read: busy as f64 * 1.3e9, written: free as f64 * 9e3 };
     st.stats = os::stats::Stats {
         cpu: 0.41,
         cores: vec![],
@@ -661,7 +673,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         down: 1.4e6,
         up: 9.2e4,
         gpu: Some(os::gpu::Gpu { name: "Radeon RX 7900 XTX".into(), load: 0.37, mem_used: 13 * GB, mem_total: 24 * GB, temp: Some(64.0), fan: Some(1540), power: Some(0.58) }),
+        clock: Some(4.09),
     };
+    st.processor = "AMD Ryzen 9 5950X".into();
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.25).cos()).collect();
     st.cores = (0..16)
@@ -679,7 +693,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.names.insert(r"C:\Program Files\Notes\notes.exe".into(), "Notes".into());
     // They go by the names of their apps here, so that their icons are found on every computer.
-    st.top = [
+    let programs: Vec<_> = [
         ("MSEdge", 0.12, 5200, 23),
         ("Microsoft.Paint_8wekyb3d8bbwe!App", 0.06, 2900, 1),
         ("Microsoft.Windows.Explorer", 0.02, 1700, 1),
@@ -688,9 +702,47 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         ("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", 0.0, 260, 2),
     ]
     .iter()
-    .map(|p| os::stats::Process { exe: p.0.into(), load: p.1, memory: p.2 << 20, full: (p.2 == 2900) as usize, count: p.3 })
+    .map(|p| os::stats::Process { exe: p.0.into(), load: p.1, memory: p.2 << 20, full: (p.2 == 2900) as usize, count: p.3, ..Default::default() })
     .collect();
-    st.top_colours.list(st.top.iter().map(|p| p.exe.as_str()));
+    use os::stats::Top;
+    for by in [Top::Memory, Top::Cpu, Top::Gpu, Top::Network, Top::Disk] {
+        let mut list = programs.clone();
+        for (p, v) in list.iter_mut().zip([4.1e5, 9.2e4, 3.1e4, 8e3, 3e3, 1e3]) {
+            if matches!(by, Top::Network | Top::Disk) {
+                let v = if by == Top::Disk { v * 760.0 } else { v };
+                (p.load, p.read, p.written) = (v, v * 0.93, v * 0.07);
+            }
+        }
+        st.lists.entry(by).or_default().set(list);
+    }
+    // Something is loaded, and the graphics card has to wait for it.
+    let now = Instant::now();
+    for i in 0..MOMENTS {
+        let mut s = st.stats.clone();
+        let t = i as f32;
+        let busy = (((t - 90.0) / 6.0).clamp(0.0, 1.0) * ((135.0 - t) / 6.0).clamp(0.0, 1.0)) * (0.85 + 0.15 * (t * 0.9).sin());
+        let wave = |k: f32| (t * k).sin() * 0.5 + (t * k * 2.7).sin() * 0.5;
+        s.cpu = 0.27 + 0.03 * wave(0.21) + busy * 0.34;
+        for (n, c) in s.cores.iter_mut().enumerate() {
+            let v = |v: f32, k: f32| (v * (1.0 + 0.4 * wave(k + n as f32 * 0.013)) + busy * 0.3).clamp(0.0, 1.0);
+            *c = os::stats::Core { first: v(c.first, 0.31), second: c.second.map(|s| v(s, 0.23)) };
+        }
+        s.clock = Some(4.0 + 0.12 * wave(0.17) + busy * 0.4);
+        s.mem_used = ((20.0 + 7.0 * ((t - 95.0) / 25.0).clamp(0.0, 1.0)) * GB as f32) as u64;
+        if let Some(g) = &mut s.gpu {
+            g.load = 0.93 + 0.03 * wave(0.4) - busy * 0.6;
+            g.mem_used = ((7.0 + 6.0 * ((t - 95.0) / 25.0).clamp(0.0, 1.0)) * GB as f32) as u64;
+            g.temp = Some(64.0 + 7.0 * (t / 300.0) - busy * 3.0);
+            g.fan = Some((1300.0 + 240.0 * (t / 300.0)) as u32);
+            g.power = Some(0.86 + 0.03 * wave(0.3) - busy * 0.45);
+        }
+        for (n, d) in s.disks.iter_mut().enumerate() {
+            d.read = (0.03 + 0.02 * wave(0.5 + n as f32) as f64) * 1e8 + busy as f64 * n as f64 * 1.2e9;
+            d.written = (0.05 + 0.04 * wave(0.37) as f64) * if n == 0 { 1e8 } else { 1e7 };
+        }
+        (s.down, s.up) = (6e5 + 5e5 * wave(0.3) as f64, 1e5 + 8e4 * wave(0.5) as f64);
+        st.past.push_back(Moment { at: now, stats: s });
+    }
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {
         id,

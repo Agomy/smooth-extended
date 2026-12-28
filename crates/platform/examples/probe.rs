@@ -79,12 +79,19 @@ fn main() {
             "stats" => {
                 let mut s = stats::Sampler::default();
                 s.sample(true, true, true);
-                s.top(5, stats::Top::Cpu);
-                wait(500);
+                use stats::Top::*;
+                let all = [Memory, Cpu, Gpu, Network, Disk];
+                s.tops(5, &all);
+                s.clock(true);
+                wait(1000);
                 let t = Instant::now();
                 println!("{:?} in {:?}", s.sample(true, true, true), t.elapsed());
                 let t = Instant::now();
-                println!("{:#?} in {:?}", s.top(4, stats::Top::Cpu), t.elapsed());
+                println!("{:?} GHz, {} in {:?}", s.clock(true), smooth_platform::clock::name(), t.elapsed());
+                for by in all {
+                    let t = Instant::now();
+                    println!("{:#?} in {:?}", s.tops(3, &[by]), t.elapsed());
+                }
             }
             "clip" => println!(
                 "{}",

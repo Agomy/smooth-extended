@@ -168,6 +168,11 @@ pub struct App {
     host: isize,
     pub to: Services,
     pub screens: Vec<Overlay>,
+    pub dash: Option<crate::dash::Dash>,
+    /// Something in full screen lies on top of it.
+    pub dash_below: bool,
+    /// In how many looks the lists of programs for the dashboard are due.
+    lists_in: u8,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -259,6 +264,7 @@ fn listed(panel: Option<&What>) -> Option<os::stats::Top> {
         Some(What::Widget(Island::Cpu)) => Some(Top::Cpu),
         Some(What::Widget(Island::Gpu)) => Some(Top::Gpu),
         Some(What::Widget(Island::Network)) => Some(Top::Network),
+        Some(What::Widget(Island::Disk)) => Some(Top::Disk),
         _ => None,
     }
 }
@@ -303,6 +309,9 @@ impl App {
             host,
             to,
             screens: vec![],
+            dash: None,
+            dash_below: false,
+            lists_in: 0,
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -356,6 +365,9 @@ impl App {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
         }
+        if !a.st.cfg.dashboard.again {
+            a.st.cfg.dashboard.open = false;
+        }
         a.look();
         a.windows();
         a.build()?;
@@ -367,6 +379,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
+        a.restore_dash();
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -469,6 +482,7 @@ impl App {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         }
+        next = next.into_iter().chain(self.tick_dash(now)).min();
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
 
@@ -487,6 +501,7 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
         }
+        self.refresh_dash(dirty);
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
         if std::mem::take(&mut self.reveal) {
@@ -512,6 +527,18 @@ impl App {
         crate::uia::publish(self);
     }
 
+    /// By what programs are to be listed now. Those of the dashboard only when they are due.
+    fn lists(&self, due: bool) -> Vec<os::stats::Top> {
+        let mut all: Vec<_> = listed(self.panel()).into_iter().collect();
+        if due && self.dash_seen() {
+            all.extend(crate::views::dash::LISTS.into_iter().filter(|t| !all.contains(t)).collect::<Vec<_>>());
+        }
+        all
+    }
+    /// The screens are on.
+    pub fn awake(&self) -> bool {
+        self.visible
+    }
     /// So the bars show what is going on, unless they rest because of a game.
     fn lively(&self) -> bool {
         self.visible && !rests(self.game, self.st.cfg.games.only_there, false)
@@ -529,15 +556,16 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let dash = self.dash_seen();
+        let stats = dash || widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
                 Tick::Stats,
                 if self.st.cpu.len() < 2 {
                     250
-                } else if widget.is_some() {
-                    1000
+                } else if widget.is_some() || dash {
+                    crate::dash::PACE.as_millis() as u64
                 } else {
                     2000
                 },
@@ -615,13 +643,18 @@ impl App {
                     _ => None,
                 };
                 let bar = self.lively() && self.screens.iter().any(|s| s.side == Side::Here);
+                let dash = self.dash_seen();
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
                 let ask = StatsAsk {
-                    disks: widget == Some(Island::Disk) || disk_bar,
-                    disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
-                    gpu: widget == Some(Island::Gpu) || bar && self.st.cfg.bar.order.contains(&Island::Gpu),
-                    top: listed(self.panel()),
+                    disks: dash || widget == Some(Island::Disk) || disk_bar,
+                    disk_activity: dash || widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                    gpu: dash || widget == Some(Island::Gpu) || bar && self.st.cfg.bar.order.contains(&Island::Gpu),
+                    clock: dash,
+                    tops: self.lists(self.lists_in == 0),
+                    idle: self.lists(true).is_empty(),
                 };
+                // They are most of the work, so a game is spared some of it.
+                self.lists_in = self.lists_in.checked_sub(1).unwrap_or(if self.game { 3 } else { 1 });
                 let _ = self.to.stats.send(ask);
             }
             Tick::Pill => {
@@ -772,6 +805,7 @@ impl App {
     // What the system says.
 
     fn event(&mut self, e: Ev) {
+        let Some(e) = self.on_dash(e) else { return };
         match e {
             Ev::Active(h, on) => {
                 if !self.screens.iter().any(|s| s.input == h) {
@@ -1070,10 +1104,13 @@ impl App {
                 } else {
                     st.gpu.clear();
                 }
-                // It may have been asked for by the panel that was open before.
-                if let Some((_, t)) = top.filter(|t| Some(t.0) == listed(self.shown.panel.as_ref().map(|p| &p.what))) {
-                    st.top_colours.list(t.iter().map(|p| p.exe.as_str()));
-                    st.top = t;
+                // They may have been asked for by a panel that is closed by now.
+                let wanted = self.lists(true);
+                for (by, t) in top.into_iter().filter(|t| wanted.contains(&t.0)) {
+                    self.st.lists.entry(by).or_default().set(t);
+                }
+                if self.dash_seen() {
+                    self.st.remember(Instant::now());
                 }
                 self.dirty |= topic::STATS;
             }
@@ -1274,8 +1311,12 @@ impl App {
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
     }
+    /// The desktop picture of this screen, blurred, if it has been asked for.
+    pub fn wall_of(&self, monitor: isize) -> Option<Rc<Bitmap>> {
+        self.walls.get(&monitor).cloned()
+    }
     /// Without transparency in Windows there is nothing to blur.
-    fn solid(&self) -> bool {
+    pub fn solid(&self) -> bool {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
@@ -1288,10 +1329,15 @@ impl App {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
+        self.style_dash();
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let glass = self.screens.iter().map(|s| &s.m).filter(|_| self.wallpaper_glass());
+        // The dashboard always lies on it.
+        let mut v: Vec<_> = glass.chain(self.dash.as_ref().map(|d| &d.m)).map(|m| (m.id, m.x, m.y, m.w, m.h)).collect();
+        v.sort_unstable();
+        v.dedup();
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
     }
@@ -1374,6 +1420,7 @@ impl App {
         }
         self.wallpaper();
         self.look_around();
+        self.restore_dash();
     }
 
     /// Something other than the keys has changed the volume, and Windows is about to say so.
@@ -1546,14 +1593,19 @@ impl App {
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
+        // What is in front on that screen decides, not only what has the keyboard.
+        let full = |id: isize| {
+            let top = self.st.wins.iter().find(|w| w.monitor == id && !w.minimized).map(|w| w.hwnd);
+            [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(id))
+        };
+        // It may be on a screen without a bar.
+        let below = self.dash.as_ref().is_some_and(|d| full(d.m.id));
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
-            // What is in front on that screen decides, not only what has the keyboard.
-            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            if full(s.m.id) {
                 covered.push(s.m.id);
             }
         }
@@ -1584,7 +1636,7 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
-        if self.covered != covered {
+        if self.covered != covered || std::mem::replace(&mut self.dash_below, below) != below {
             self.dirty |= topic::CLOCK;
         }
         self.covered = covered;
@@ -1831,8 +1883,10 @@ impl App {
                 self.screen_time();
             }
             What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
-                self.st.top.clear();
-                self.st.top_colours.clear();
+                if self.dash.is_none() {
+                    self.st.lists.clear();
+                }
+                self.lists_in = 0;
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
@@ -1887,9 +1941,14 @@ impl App {
         self.st.drafts.remove(&Field::WifiPassword);
     }
     pub fn close_menu(&mut self) {
-        if self.shown.menu.take().is_some() {
+        if let Some(m) = self.shown.menu.take() {
             self.focus = None;
             self.dirty |= topic::VIEW;
+            if self.shown.panel.is_none() && self.gives_way(m.monitor) {
+                if let Some(s) = self.screen(m.monitor) {
+                    s.vanish(true);
+                }
+            }
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
@@ -1899,6 +1958,12 @@ impl App {
         self.focus = None;
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
+        if self.gives_way(monitor) {
+            // One from the dashboard, which goes on during a game.
+            if let Some(s) = self.screen(monitor) {
+                s.vanish(false);
+            }
+        }
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 if wins::foreground() != h {
@@ -2365,6 +2430,7 @@ impl App {
         keys::stop();
         tray::stop();
         self.screens.clear();
+        self.dash = None;
         if !self.run.trial {
             banners::close(Duration::ZERO);
             taskbar::give_back(Duration::from_secs(2));

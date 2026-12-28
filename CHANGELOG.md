@@ -7,6 +7,13 @@ those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- A dashboard fills one screen with everything that Smooth measures: every thread of the processor with a curve of its own, the graphics card, memory,
+  disks and network, the last five minutes of each, and the programs that use the most. Open it with the arrows at the top of the processor,
+  graphics card, memory, disk or network panel, or by typing “Dashboard” into the search. The bar stays in sight, other windows may cover it, and it
+  goes on while a game runs on another screen. Close it with the cross at the top right. Settings → General has a switch to open
+  it again at the next start.
+- The disk panel shows how fast each drive reads and writes, and which programs read and write the most. Windows tells only administrators what of that
+  a drive had to do, so the numbers of programs include the cache and what they exchange with each other.
 - For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
   of the game. It is off, so a game has the computer to itself as before.
 

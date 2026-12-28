@@ -87,6 +87,9 @@ Direct2D draws into composition surfaces. The device is WARP, Windows' software 
 rarely change, and on the computer this was written on the driver of a hardware device alone took the program from 31 to 110 MB. The blur, the springs and the blending are done by
 the compositor on the graphics card either way. The device can be lost at any time, so everything on it can be rebuilt.
 
+The dashboard is the exception. Two million pixels a second kept WARP's threads busier than everything else together, so while it is open there is a
+second device, on the graphics card (`Gfx::on_card`). It takes less than half the processor time and is gone when the dashboard is closed.
+
 Icons are taken straight from the files they are in. The usual way, `IShellItemImageFactory`, leaves every icon it has touched in a list of the shell's, at
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 A program with no icon in its file is asked for the one its window shows.
@@ -124,6 +127,16 @@ The network panel lists programs by a number that Windows keeps for each process
 documented, counts both ways together and TCP as well as UDP, leaves out what stays on the PC, and moves once a second, so the list shows the mean of three.
 Downloads of 50 MB were counted as 49 to 51. The kernel's log would tell the two ways apart, but it is for administrators. Services that Smooth may not
 open are under "Everything else". Reading all processes takes 18 ms, and only while the panel is open. A Windows that does not count gets no list.
+
+The disk panel lists programs by the counters that Windows keeps of all their reading and writing (`platform/access.rs`). They come with one call for all processes,
+in 8 ms, and include the cache, pipes and the network. What of it reached a disk is in the same place, but only for administrators. The speed of a drive
+itself is exact, as it comes from its driver.
+
+The dashboard (`shell/dash.rs`) is a window like any other, not one that is always on top, and holds five surfaces with the same kind of page as a panel. It
+never takes the keyboard, comes forward when it is clicked, and has nothing but its background behind the bar. Its glass lies on the blurred
+desktop picture even if the bar shows what is behind it, because a video shining through would be hard to read over and work for the graphics card. While it can be seen, everything is
+measured once a second and the lists of programs every other time, in a game every fourth. Under something in full screen nothing is measured. With 32 threads it takes 7% of one core.
+Where its parts go for which screen is decided in `core/dash.rs`. It has no elements for screen readers yet.
 
 The light around the pill that shows how far a song has got is a mask that is painted once and stretched like the shadow, with a gradient behind it
 (`compose/glow.rs`). Its numbers live in the compositor, so nothing is painted while the song goes on: they are set again when the light would move by about a
@@ -353,7 +366,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `crowd`, `crowd-spread`, `deck`, `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `crowd`, `crowd-spread`, `deck`, `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `dash` (with `screen=1920x1138`)…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
