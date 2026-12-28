@@ -3,6 +3,7 @@
     for t in dark light; do
         smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory widget-network menu-end deck quick start pill-music pill-toast $([ $t = light ] && echo light) accent=#8c7bff scale=2
     done
+    for v in dash wide-unread wide-joined wide-full-unread; do smooth --render $v out/pics/$v.png accent=#8c7bff scale=2; done
     python docs/images/extended/make.py out/pics docs/images/extended
 """
 import json,sys,numpy as np
@@ -79,3 +80,9 @@ for n,x in (('quick',85),('deck',581),('start',1171)): a.put(n,x,895-a.j[n]['at'
 a.bar(1040,'pill-music'); a.save('overview.jpg')
 a=Scene('dark',860,140,night(860,140))
 a.put('pill-music',90,47); a.put('pill-toast',375,39); a.save('pill.jpg')
+Image.open(f'{P}/dash.png').convert('RGB').save(f'{OUT}/dashboard.jpg',quality=88,optimize=True)
+bars=[Image.open(f'{P}/{n}.png').convert('RGB') for n in ('wide-unread','wide-joined','wide-full-unread')]
+bars=[b.crop((0,b.height-150,b.width,b.height)) for b in bars]
+a=Image.new('RGB',(bars[0].width,sum(b.height for b in bars)))
+for i,b in enumerate(bars): a.paste(b,(0,i*b.height))
+a.resize((a.width//2,a.height//2),Image.LANCZOS).save(f'{OUT}/bars.jpg',quality=88,optimize=True)

@@ -10,26 +10,39 @@ it also happens in the original before you report it there.
 
 ## What this fork adds
 
+- **Dashboard:** one screen with everything Smooth measures: every thread of the processor, the graphics card, memory, disks and network, the last
+  five minutes of each, and the programs that use the most. Open it with the arrows at the top of one of those panels, or type “Dashboard” into the search.
 - **Graphics card:** an island with its load, and a panel with temperature, fan, power, memory, and the programs that use it. Turn it on
   under *Settings → Bar → Islands*.
 - **Processor:** every core has its own graph, with a line for each of its threads. The list says which program has a thread that cannot go any
   faster, even while the processor as a whole looks bored.
 - **Memory:** a bar shows in colours which programs take it.
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
-- **Network:** the panel lists the programs that move the most data.
+- **Disks and network:** the panels show how fast each drive reads and writes, and the programs that move the most data.
+- **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. Turn on
+  *Devices* under *Settings → Bar → Islands*.
+- **Three shapes for the bar:** pills, one joined piece, or a taskbar from one side of the screen to the other, each also in a compact form.
+- **Room for more apps:** when they do not all fit, point at the small pictures at the end of the row, and it opens out where it is.
+- **Floating panels:** every island grows into its panel, or, with the switch on, every panel floats above the bar.
 - **Music:** light around the pill shows how far the song has got. When several programs have something to play, their cards lie on top of each other
   like a deck that you turn with the wheel.
 - **Notifications:** Smooth can take the place of the banners of Windows, sound included. Turn it on under *Settings → Notifications*. It uses
-  “do not disturb” in Windows for that, and switches it off again when it closes or is removed.
+  “do not disturb” in Windows for that, and switches it off again when it closes or is removed. A light by the clock stays until you have looked at
+  what is new, in the colour of the program that sent it.
+- **Games:** the bars of your other screens can keep going while a game runs. Turn on *Keep the other screens going* in the settings.
 - **Notification area:** programs that were running before Smooth are there too, and their menus open where they should.
 - **Small things:** icons in Start are there while you scroll, and download and upload never share a colour.
+
+![The dashboard: every thread of the processor, the graphics card, memory, disks and network](docs/images/extended/dashboard.jpg)
+
+![The three shapes of the bar: pills, joined, and a taskbar; light by the clock tells of new notifications](docs/images/extended/bars.jpg)
 
 ![The pill with light around it that shows how far the song has got, and with a notification](docs/images/extended/pill.jpg)
 
 ![Light theme: the same panels](docs/images/extended/panels-light.jpg)
 
-**Going back to the original:** turn the graphics card island off first. The original does not know it and would put your islands back in their
-first order.
+**Going back to the original:** turn the islands for the graphics card and for devices off first. The original does not know them and would put your
+islands back in their first order.
 
 ## Smooth itself
 
@@ -113,7 +126,7 @@ or another language is [a small change](CONTRIBUTING.md#languages).
 
 Each of these can be handed back to Windows in the settings.
 
-Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and other panels above the bar without moving its icons.
+Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and all other panels above the bar without moving its icons.
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
