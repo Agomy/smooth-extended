@@ -576,3 +576,5 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Keep the other screens going = Mantener activas las otras pantallas
+The bar stays in use on screens without the game. Costs a little power = La barra sigue en uso en las pantallas sin el juego. Consume algo de rendimiento

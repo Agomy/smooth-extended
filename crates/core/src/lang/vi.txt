@@ -577,3 +577,5 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+Keep the other screens going = Giữ các màn hình khác hoạt động
+The bar stays in use on screens without the game. Costs a little power = Thanh vẫn dùng được trên các màn hình không có trò chơi. Tốn một chút hiệu năng

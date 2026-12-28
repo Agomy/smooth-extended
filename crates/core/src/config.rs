@@ -281,6 +281,8 @@ pub struct Alerts {
 #[serde(default)]
 pub struct Games {
     pub step_aside: bool,
+    /// Do so only on the screen of the game: the bars of the others go on as ever.
+    pub only_there: bool,
     pub exes: Vec<String>,
 }
 
@@ -390,7 +392,7 @@ impl Default for Alerts {
 }
 impl Default for Games {
     fn default() -> Self {
-        Self { step_aside: true, exes: vec![] }
+        Self { step_aside: true, only_there: false, exes: vec![] }
     }
 }
 impl Default for Feeds {

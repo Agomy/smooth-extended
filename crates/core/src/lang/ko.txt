@@ -575,3 +575,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Keep the other screens going = 다른 화면은 계속 작동
+The bar stays in use on screens without the game. Costs a little power = 게임이 없는 화면에서는 바를 계속 쓸 수 있습니다. 성능을 조금 사용합니다

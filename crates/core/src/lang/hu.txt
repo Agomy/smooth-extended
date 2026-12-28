@@ -574,3 +574,5 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Keep the other screens going = A többi képernyő működjön tovább
+The bar stays in use on screens without the game. Costs a little power = A sáv használható marad a játék nélküli képernyőkön. Kis teljesítménybe kerül

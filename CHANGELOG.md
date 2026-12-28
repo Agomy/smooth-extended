@@ -5,6 +5,11 @@ those who use Smooth: what they will notice, in plain words.
 
 ## Unreleased
 
+### New
+
+- For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
+  of the game. It is off, so a game has the computer to itself as before.
+
 ### Better
 
 - With more apps open than fit in the bar, small pictures of the others take the place of the three dots. Point at them and the row opens out where

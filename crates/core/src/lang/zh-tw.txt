@@ -576,3 +576,5 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Keep the other screens going = 其他螢幕繼續運作
+The bar stays in use on screens without the game. Costs a little power = 沒有遊戲的螢幕上仍可使用工作列。會占用少量效能

@@ -573,3 +573,5 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Keep the other screens going = Не останавливать другие экраны
+The bar stays in use on screens without the game. Costs a little power = Панель продолжает работать на экранах без игры. Немного снижает производительность

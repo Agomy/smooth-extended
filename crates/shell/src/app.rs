@@ -512,9 +512,18 @@ impl App {
         crate::uia::publish(self);
     }
 
+    /// So the bars show what is going on, unless they rest because of a game.
+    fn lively(&self) -> bool {
+        self.visible && !rests(self.game, self.st.cfg.games.only_there, false)
+    }
+    /// Whether a screen has to do without its bar, for the game.
+    fn gives_way(&self, monitor: isize) -> bool {
+        rests(self.game, self.st.cfg.games.only_there, self.covered.contains(&monitor))
+    }
+
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
-        let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+        let bar = self.lively() && self.screens.iter().any(|s| s.side == Side::Here);
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
@@ -553,7 +562,7 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let seen = self.visible && !self.game && playing && self.screens.iter().any(|s| s.has_wave());
+        let seen = self.lively() && playing && self.screens.iter().any(|s| s.has_wave());
         if !seen || self.st.song().is_none() {
             self.cancel(Tick::Song);
         } else if !self.waiting(Tick::Song) {
@@ -605,7 +614,7 @@ impl App {
                     Some(What::Widget(i)) => Some(*i),
                     _ => None,
                 };
-                let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+                let bar = self.lively() && self.screens.iter().any(|s| s.side == Side::Here);
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar,
@@ -1563,9 +1572,6 @@ impl App {
             } else {
                 self.take_over();
             }
-            for s in &self.screens {
-                s.vanish(game);
-            }
             self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
@@ -1578,7 +1584,14 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
+        if self.covered != covered {
+            self.dirty |= topic::CLOCK;
+        }
         self.covered = covered;
+        for n in 0..self.screens.len() {
+            let out = self.gives_way(self.screens[n].m.id);
+            self.screens[n].stand_out(out);
+        }
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -1863,7 +1876,7 @@ impl App {
             }
         }
         self.before = 0;
-        if self.game {
+        if self.gives_way(p.monitor) {
             if let Some(screen) = self.screen(p.monitor) {
                 screen.vanish(true);
             }
@@ -2264,6 +2277,10 @@ impl App {
             self.take_over();
             self.look_around();
         }
+        if was.games != now.games {
+            self.look_around();
+            self.dirty |= topic::CLOCK;
+        }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
         }
@@ -2373,6 +2390,11 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
 }
 
+/// Whether a bar rests because of a game. `there`: something in full screen covers its screen.
+fn rests(game: bool, only_there: bool, there: bool) -> bool {
+    game && (!only_there || there)
+}
+
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
@@ -2398,6 +2420,12 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_game_stops_all_bars_or_only_its_own() {
+        assert!(!rests(false, false, true) && !rests(false, true, true), "a film is no game");
+        assert!(rests(true, false, false) && rests(true, false, true));
+        assert!(rests(true, true, true) && !rests(true, true, false));
+    }
     #[test]
     fn step_aside_survives_native_start_menu_until_focus_leaves() {
         // Enter game mode when a fullscreen game covers a screen.

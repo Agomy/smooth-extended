@@ -214,6 +214,9 @@ fn rows(l: &mut List, p: Page) {
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            if cfg.games.step_aside {
+                l.toggle(tr("Keep the other screens going"), tr("The bar stays in use on screens without the game. Costs a little power"), cfg.games.only_there, |c| c.games.only_there ^= true);
+            }
         }
         Page::Look => {
             l.section(tr("Glass"));
