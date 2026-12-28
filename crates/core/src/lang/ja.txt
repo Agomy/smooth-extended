@@ -607,6 +607,6 @@ On the bar while one with a battery is connected = バッテリー搭載デバ�
 Shape = 形
 Pills = ピル
 Joined = 連結
-Joined takes less room, and panels open beside the bar = 連結は場所を取らず、パネルはバーの横に開きます
+In one piece they take less room = 一体にすると場所を取りません
 Compact = コンパクト
 Only the numbers, without curves and further words = 数字だけを表示し、グラフや補足は省きます

@@ -197,6 +197,8 @@ pub enum Form {
     Pills,
     /// One piece of glass for all, round only at its ends.
     Joined,
+    /// One that goes from one side of the screen to the other and lies at its edge.
+    Full,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,12 +247,12 @@ impl Bar {
 }
 
 impl Bar {
+    /// All islands lie on one piece of glass.
     pub fn joined(&self) -> bool {
-        self.form == Form::Joined
+        self.form != Form::Pills
     }
-    /// Panels open beside the bar. An island cannot grow out of a row that is one piece.
-    pub fn floats(&self) -> bool {
-        self.floating_panels || self.joined()
+    pub fn full(&self) -> bool {
+        self.form == Form::Full
     }
 }
 

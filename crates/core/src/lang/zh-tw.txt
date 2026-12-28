@@ -607,6 +607,6 @@ On the bar while one with a battery is connected = 連接含電池的裝置時�
 Shape = 形狀
 Pills = 膠囊
 Joined = 相連
-Joined takes less room, and panels open beside the bar = 相連更省空間，面板在工作列旁開啟
+In one piece they take less room = 連成一體更省空間
 Compact = 精簡
 Only the numbers, without curves and further words = 只顯示數字，不顯示曲線和其他文字

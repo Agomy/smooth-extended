@@ -119,6 +119,20 @@ pub struct Glass {
     seam: RefCell<Option<(SpriteVisual, Option<Color>)>>,
     /// The sides, left and right, on which the content ends straight.
     open: Cell<(bool, bool)>,
+    /// Holds what `geo` clips, for a second clip.
+    outer: ContainerVisual,
+    geo: CompositionRoundedRectangleGeometry,
+    /// Set while it stands on other glass, with the line at its foot if it has one.
+    stands: RefCell<Option<(Stand, Option<ShapeVisual>)>>,
+}
+
+/// How a piece grows out of a larger one: with straight corners at that end, save for those at its closed sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand {
+    /// It hangs from the upper edge.
+    pub top: bool,
+    /// Its rim goes on along the edge it stands at.
+    pub line: bool,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -127,7 +141,7 @@ impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("ol"), h!("or")]) {
+        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("ol"), h!("or"), h!("ot"), h!("ob")]) {
             props.InsertScalar(n, 0.0)?;
         }
         let expr = |e: &HSTRING| -> Result<ExpressionAnimation> {
@@ -163,20 +177,26 @@ impl Glass {
         let rim = c.CreateShapeVisual()?;
         rim.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         let line = c.CreateRoundedRectangleGeometry()?;
-        line.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay + 0.5)"))?)?;
-        line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))"))?)?;
-        line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Min(g.r, g.h / 2) - 0.5, Min(g.r, g.h / 2) - 0.5)"))?)?;
+        // Where it stands on other glass, that end of the line lies beyond the glass too.
+        line.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay + 0.5 - g.r * g.ot)"))?)?;
+        line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0) + g.r * (g.ot + g.ob))"))?)?;
+        line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Max(Min(g.r, g.h / 2) - 0.5, 0), Max(Min(g.r, g.h / 2) - 0.5, 0))"))?)?;
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
 
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
-        kids.InsertAtTop(&body)?;
+        let outer = c.CreateContainerVisual()?;
+        outer.Children()?.InsertAtTop(&body)?;
+        kids.InsertAtTop(&outer)?;
         kids.InsertAtTop(&rim)?;
         kids.InsertAtTop(&above)?;
         root.SetIsVisible(false)?;
         Ok(Glass {
+            outer,
+            geo,
+            stands: RefCell::new(None),
             gfx: gfx.clone(),
             root,
             props,
@@ -273,7 +293,9 @@ impl Glass {
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        for v in [Some(&self.rim), self.stands.borrow().as_ref().and_then(|s| s.1.as_ref())].into_iter().flatten() {
+            v.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        }
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
@@ -296,21 +318,70 @@ impl Glass {
         fade(&self.rim, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO)?;
         Ok(true)
     }
-    /// Cut the content straight on the left or on the right, where another piece follows without a gap.
-    pub fn open(&self, left: bool, right: bool) -> Result<()> {
+    /// Cut the content straight on the left or on the right, where another piece follows without a gap. Says whether that is new.
+    pub fn open(&self, left: bool, right: bool) -> Result<bool> {
         if self.open.replace((left, right)) == (left, right) {
-            return Ok(());
+            return Ok(false);
         }
         self.props.InsertScalar(h!("ol"), left as u8 as f32)?;
         self.props.InsertScalar(h!("or"), right as u8 as f32)?;
         if !left && !right {
-            return self.content.SetClip(None);
+            self.content.SetClip(None)?;
+            return Ok(true);
         }
         // What is wider than the glass for a moment must not reach over the neighbours.
         let geo = self.gfx.compositor.CreateRectangleGeometry()?;
         geo.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)"))?)?;
         geo.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
-        self.content.SetClip(&self.gfx.compositor.CreateGeometricClipWithGeometry(&geo)?)
+        self.content.SetClip(&self.gfx.compositor.CreateGeometricClipWithGeometry(&geo)?)?;
+        Ok(true)
+    }
+    /// Let it grow out of a larger piece of glass, or stand on its own again. Which of its sides are closed is up to `open`.
+    pub fn stand(&self, want: Option<Stand>) -> Result<()> {
+        let mut slot = self.stands.borrow_mut();
+        if slot.as_ref().map(|s| s.0) == want {
+            return Ok(());
+        }
+        if let Some((_, Some(v))) = slot.take() {
+            self.root.Children()?.Remove(&v)?;
+        }
+        let c = &self.gfx.compositor;
+        self.props.InsertScalar(h!("ot"), want.is_some_and(|s| s.top) as u8 as f32)?;
+        self.props.InsertScalar(h!("ob"), want.is_some_and(|s| !s.top) as u8 as f32)?;
+        let Some(s) = want else {
+            self.rim.SetClip(None)?;
+            return self.outer.SetClip(None);
+        };
+        // One clip rounds the closed sides, the other the far end. What is round for neither stays straight.
+        let far = c.CreateRoundedRectangleGeometry()?;
+        far.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay - g.r * g.ot)"))?)?;
+        far.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h + g.r * (g.ot + g.ob))"))?)?;
+        far.StartAnimation(h!("CornerRadius"), &self.expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?)?;
+        self.outer.SetClip(&c.CreateGeometricClipWithGeometry(&far)?)?;
+        self.rim.SetClip(&c.CreateGeometricClipWithGeometry(&self.geo)?)?;
+        let line = if s.line {
+            let v = c.CreateShapeVisual()?;
+            v.SetSize(self.rim.Size()?)?;
+            let geo = c.CreateRoundedRectangleGeometry()?;
+            geo.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax + 0.5 - g.r * g.ol, g.py - g.h * g.ay + 0.5)"))?)?;
+            geo.StartAnimation(h!("Size"), &self.expr(h!("Vector2(Max(g.w - 1, 0) + g.r * (g.ol + g.or), Max(g.h - 1, 0))"))?)?;
+            geo.StartAnimation(h!("CornerRadius"), &self.expr(h!("Vector2(Max(Min(g.r, g.h / 2) - 0.5, 0), Max(Min(g.r, g.h / 2) - 0.5, 0))"))?)?;
+            let shape = c.CreateSpriteShapeWithGeometry(&geo)?;
+            shape.SetStrokeThickness(1.0)?;
+            shape.SetStrokeBrush(&self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.StrokeBrush()?)?;
+            v.Shapes()?.Append(&shape)?;
+            // Only the end it stands at; the rest is the rim's.
+            let end = c.CreateRectangleGeometry()?;
+            end.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay + Max(g.h - g.r, 0) * g.ob)"))?)?;
+            end.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, Min(g.r, g.h))"))?)?;
+            v.SetClip(&c.CreateGeometricClipWithGeometry(&end)?)?;
+            self.root.Children()?.InsertAbove(&v, &self.rim)?;
+            Some(v)
+        } else {
+            None
+        };
+        *slot = Some((s, line));
+        Ok(())
     }
     pub fn is_bare(&self) -> bool {
         self.bare.get()
@@ -354,6 +425,9 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        if let Some((_, Some(v))) = &*self.stands.borrow() {
+            v.SetSize(s)?;
+        }
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 

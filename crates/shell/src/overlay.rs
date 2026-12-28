@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
+use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Stand, Thumbs};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -44,16 +44,19 @@ pub struct Cargo {
     pub to: Option<Landing>,
 }
 
-/// Which island a panel grows out of, if it does.
-pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floats() {
-        None
-    } else {
-        panel_owner(w)
-    }
+/// Which island a panel grows out of, if it does and that one is in the row.
+fn grows_from(st: &State, w: &What, there: impl Fn(Island) -> bool) -> Option<Island> {
+    let own = match w {
+        // The list of more apps would push the icons away from the pointer.
+        What::Widget(Island::Apps) => None,
+        What::Widget(i) => Some(*i),
+        What::Weather => Some(Island::Status),
+        w => panel_owner(w),
+    };
+    own.filter(|i| !st.cfg.bar.floating_panels && there(*i))
 }
 
-/// The island that normally expands, even when the panel is set to float.
+/// The island with the button of a panel that is not about the island itself.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         What::Home | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
@@ -316,7 +319,7 @@ impl Overlay {
             self.strip_at = None;
             return;
         }
-        let height = (layout::STRIP * self.scale).round() as i32;
+        let height = (layout::strip(st) * self.scale).round() as i32;
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, st.cfg.bar.edge == Edge::Top, height);
         self.strip_at = Some(Instant::now());
     }
@@ -325,7 +328,7 @@ impl Overlay {
         if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
-        let height = (layout::STRIP * self.scale).round() as i32;
+        let height = (layout::strip(st) * self.scale).round() as i32;
         let top = st.cfg.bar.edge == Edge::Top;
         if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, top, height)) {
             self.reserve(st, true);
@@ -333,7 +336,7 @@ impl Overlay {
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
-        let (m, h) = (&self.m, ((layout::STRIP + 4.0 - layout::MARGIN) * self.scale).round() as i32);
+        let (m, h) = (&self.m, ((views::bar::PILL_H + layout::off(st)) * self.scale).round() as i32);
         match st.cfg.bar.edge {
             Edge::Bottom => (m.x, m.y + m.h - h, m.x + m.w, m.y + m.h),
             Edge::Top => (m.x, m.y, m.x + m.w, m.y + h),
@@ -349,8 +352,12 @@ impl Overlay {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
-        let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what)?, views::size(st, &sh, self.ctx, &p.what))));
-        let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
+        let mut places = layout::islands(st, &sh, &mut self.ctx, None);
+        // An island that is switched off or has no room cannot grow. Its panel floats.
+        let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what, |i| places.iter().any(|p| p.0 == i))?, views::size(st, &sh, self.ctx, &p.what))));
+        if grown.is_some() {
+            places = layout::islands(st, &sh, &mut self.ctx, grown);
+        }
         self.folded = grown.is_none() && layout::most_apps(st, &self.ctx, &places) > self.ctx.apps;
         let was = self.spread;
         self.spread = self.folded && shown.spread.is_some_and(|s| s.monitor == self.m.id);
@@ -368,7 +375,7 @@ impl Overlay {
                 });
             }
         }
-        let plate = layout::plate(st, &places);
+        let plate = layout::plate(st, self.ctx.w, &places);
         // What leaves the row, is taller than it or stands apart has glass of its own.
         let loose = |i: Island, r: Rect| match plate {
             Some(p) => shown.held.is_some_and(|h| h.0 == i) || self.alone && i == Island::Pill || r.h > p.h || r.x > p.right(),
@@ -379,6 +386,9 @@ impl Overlay {
         if self.alone {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
+                // Without the bar it does not stick to the edge.
+                let up = layout::MARGIN - layout::off(st);
+                p.1.y += if st.cfg.bar.edge == Edge::Bottom { -up } else { up };
             }
         }
         if let Some((i, x)) = shown.held {
@@ -454,8 +464,14 @@ impl Overlay {
                 }
             }
             // Straight towards every part of the row, even one that is out of it right now.
-            let (left, right) = plate.filter(|_| !free).map_or((false, false), |p| (s.rect.x > p.x + 0.5, s.rect.right() < p.right() - 0.5));
-            s.glass.open(left, right)?;
+            // A panel, or the pill with a notification, stands on the row as long as it is in it.
+            let apart = shown.held.is_some_and(|h| h.0 == *i) || self.alone && *i == Island::Pill;
+            let on = plate.filter(|p| free && !apart && s.rect.h > p.h).map(|_| Stand { top: !bottom, line: !st.cfg.bar.full() });
+            s.glass.stand(on)?;
+            let (left, right) = plate.filter(|_| !free || on.is_some()).map_or((false, false), |p| (s.rect.x > p.x + 0.5, s.rect.right() < p.right() - 0.5));
+            if s.glass.open(left, right)? {
+                s.light(&cx)?;
+            }
             s.glass.seam(seams.contains(i).then_some(st.pal.line), self.scale.round().max(1.0), time)?;
         }
         for (i, s) in old {
@@ -479,7 +495,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floats() && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -530,7 +546,14 @@ impl Overlay {
             }
             return Ok(());
         };
-        let shape = Shape { rect: px(r, self.scale), radius: r.h / 2.0 * self.scale };
+        let shape = if st.cfg.bar.full() {
+            // Its rim shows only towards the desktop. The other sides are just beyond the screen.
+            let (a, by) = (px(r, self.scale), 2.0);
+            let y = if st.cfg.bar.edge == Edge::Bottom { a.y } else { a.y - by };
+            Shape { rect: rect(a.x - by, y, a.w + 2.0 * by, a.h + by), radius: 0.0 }
+        } else {
+            Shape { rect: px(r, self.scale), radius: r.h / 2.0 * self.scale }
+        };
         if let Some((g, _, at)) = &mut self.plate {
             let on = if at_once {
                 None
@@ -700,7 +723,8 @@ impl Overlay {
         }
         if let Some((_, _, r)) = self.plate.as_ref().filter(|_| self.side == Side::Here) {
             let r = px(*r, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (r.h / 2.0) as i32));
+            let round = if st.cfg.bar.full() { 0 } else { (r.h / 2.0) as i32 };
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, round));
         }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
         for r in resting {
@@ -789,9 +813,17 @@ impl Overlay {
             Some((s, f.page.hit(lx, ly)))
         })
     }
+    /// Is this the part of the bar where no island is?
+    pub fn on_plate(&self, x: f32, y: f32) -> bool {
+        self.side == Side::Here && self.plate.as_ref().is_some_and(|p| p.2.contains(x, y))
+    }
     pub fn spot(&self, s: Slot, p: Place) -> Option<(&Spot, Rect)> {
         let f = self.surface(s)?;
         Some((f.page.spot(p)?, f.page.place(p)?.offset(f.rect.x, f.rect.y)))
+    }
+    /// Which island of this screen the panel grows out of, if it does.
+    pub fn grows_from(&self, st: &State, w: &What) -> Option<Island> {
+        grows_from(st, w, |i| self.island(i).is_some())
     }
     pub fn island(&self, i: Island) -> Option<Rect> {
         self.bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)
@@ -1135,10 +1167,18 @@ mod tests {
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             for what in [What::Start, What::Home, What::Clips, What::Code, What::Shot, What::Update] {
-                assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
+                assert_eq!(grows_from(&st, &what, |_| true), (!floating).then_some(Island::Pill));
             }
-            assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
-            assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
+            for what in [What::Quick(Quick::Main), What::Weather] {
+                assert_eq!(grows_from(&st, &what, |_| true), (!floating).then_some(Island::Status));
+            }
+            for i in [Island::Disk, Island::Cpu, Island::Gear, Island::Ai] {
+                assert_eq!(grows_from(&st, &What::Widget(i), |_| true), (!floating).then_some(i));
+                assert_eq!(grows_from(&st, &What::Widget(i), |o| o != i), None, "nothing to grow out of");
+            }
+            // These are used while pointing at the icons.
+            assert_eq!(grows_from(&st, &What::Widget(Island::Apps), |_| true), None);
+            assert_eq!(grows_from(&st, &What::Windows("a".into()), |_| true), None);
         }
     }
     #[test]

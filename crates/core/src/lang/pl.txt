@@ -604,6 +604,6 @@ On the bar while one with a battery is connected = Na pasku, dopóki podłączon
 Shape = Kształt
 Pills = Pigułki
 Joined = Połączony
-Joined takes less room, and panels open beside the bar = Połączony zajmuje mniej miejsca, a panele otwierają się obok paska
+In one piece they take less room = W całości zajmują mniej miejsca
 Compact = Zwięźle
 Only the numbers, without curves and further words = Same liczby, bez wykresów i dodatkowych słów

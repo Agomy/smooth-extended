@@ -604,6 +604,6 @@ On the bar while one with a battery is connected = На панели, пока �
 Shape = Форма
 Pills = Капсулы
 Joined = Слитно
-Joined takes less room, and panels open beside the bar = Слитно занимает меньше места, панели открываются рядом
+In one piece they take less room = Слитно занимают меньше места
 Compact = Компактно
 Only the numbers, without curves and further words = Только числа, без графиков и лишних слов

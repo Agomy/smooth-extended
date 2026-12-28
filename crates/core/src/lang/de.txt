@@ -605,6 +605,6 @@ On the bar while one with a battery is connected = In der Leiste, solange eins m
 Shape = Form
 Pills = Pillen
 Joined = Verbunden
-Joined takes less room, and panels open beside the bar = Verbunden braucht weniger Platz, Bereiche öffnen sich neben der Leiste
+In one piece they take less room = Am Stück brauchen sie weniger Platz
 Compact = Kompakt
 Only the numbers, without curves and further words = Nur die Zahlen, ohne Kurven und weitere Wörter

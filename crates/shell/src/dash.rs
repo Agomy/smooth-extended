@@ -46,7 +46,7 @@ impl Dash {
     /// `bar`: that screen has one, and it keeps its place.
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor, bar: bool) -> Result<Dash> {
         let usual = m.scale * st.cfg.general.size.factor();
-        let strip = if bar { (layout::STRIP * usual).round() } else { 0.0 };
+        let strip = if bar { (layout::strip(st) * usual).round() } else { 0.0 };
         let below = st.cfg.bar.edge == Edge::Bottom;
         // The background goes on behind the bar, so there is no edge where the desktop would begin.
         let top = if below { 0.0 } else { strip };

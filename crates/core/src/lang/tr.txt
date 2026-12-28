@@ -607,6 +607,6 @@ On the bar while one with a battery is connected = Pilli bir aygıt bağlıyken 
 Shape = Biçim
 Pills = Haplar
 Joined = Bitişik
-Joined takes less room, and panels open beside the bar = Bitişik daha az yer kaplar, paneller çubuğun yanında açılır
+In one piece they take less room = Tek parça daha az yer kaplar
 Compact = Sade
 Only the numbers, without curves and further words = Yalnızca sayılar, eğriler ve ek sözcükler olmadan

@@ -1,7 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot, Spread};
+use crate::overlay::{in_the_middle, Cargo, Panel, Side, Slot, Spread};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
@@ -288,7 +288,7 @@ impl App {
         let here = |p: &Option<Panel>| p.as_ref().filter(|p| p.monitor == spread.monitor).map(|p| p.what.clone());
         let (panel, menu) = (here(&self.shown.panel), here(&self.shown.menu));
         let screen = self.screens.iter().find(|s| s.m.id == spread.monitor && s.side == Side::Here);
-        let Some(s) = screen.filter(|_| panel.as_ref().is_none_or(|w| grows_from(&self.st, w).is_none() && !in_the_middle(w))) else {
+        let Some(s) = screen.filter(|s| panel.as_ref().is_none_or(|w| s.grows_from(&self.st, w).is_none() && !in_the_middle(w))) else {
             self.cancel(Tick::Fold);
             self.shown.spread = None;
             self.dirty |= topic::VIEW;
@@ -403,7 +403,16 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
-        let Some((slot, place)) = hit else { return };
+        let Some((slot, place)) = hit else {
+            // Between the ends of the row and those of the screen there is only the bar itself.
+            if self.screens[n].on_plate(x, y) {
+                match button {
+                    Button::Right => self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y),
+                    _ => self.close(true),
+                }
+            }
+            return;
+        };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
@@ -941,7 +950,7 @@ impl App {
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
-        Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?))
+        Some((n, slot.or_else(|| self.screens[n].grows_from(&self.st, &p.what).map(Slot::Bar))?))
     }
     /// Move the focus along the reading order.
     fn step(&mut self, by: isize) {

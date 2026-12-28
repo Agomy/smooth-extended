@@ -52,8 +52,11 @@ blur between backdrop and tint that takes care of those (`Glass::over`).
 
 When the bar is *joined*, one larger `Glass` without content, the plate, lies behind the row. The islands stay what they are, with their own content,
 clicks and springs, but turn *bare*: their backdrop, tint, rim and shadow fade out and a thin seam appears. An island gets its glass back while it is
-dragged out of the row, while the pill is taller than the row for a notification, and when the pill comes out alone. Panels always float then,
-because an island that grew would tear the row apart. The plate and the islands ride on carriers that all move alike, so it leaves as one piece.
+dragged out of the row, while it is taller than the row (the pill for a notification, any island as a panel), and when the pill comes out alone.
+The plate stays as high as it is behind all that. What grows out of the row *stands* on it (`Glass::stand`): its corners there are straight, except at
+a round end of the plate. The plate and the islands ride on carriers that all move alike, so it leaves as one piece.
+The *full* form is the same with a plate that is as wide as the screen. Only the order of the islands counts there as well, and the row stays in
+the middle, so dragging means the same in every form.
 
 ## Movement
 

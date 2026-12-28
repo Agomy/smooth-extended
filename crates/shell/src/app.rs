@@ -1813,13 +1813,13 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floats() => Island::Apps,
+            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
+            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
@@ -2390,6 +2390,14 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.bar.full() != now.bar.full() {
+            // It takes another part of the screen.
+            self.reserve();
+            self.look_around();
+            if self.dash.is_some() {
+                self.restore_dash();
+            }
         }
         if was.games != now.games {
             self.look_around();

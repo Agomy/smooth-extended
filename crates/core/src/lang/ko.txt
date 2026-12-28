@@ -606,6 +606,6 @@ On the bar while one with a battery is connected = 배터리가 있는 장치가
 Shape = 모양
 Pills = 알약
 Joined = 연결형
-Joined takes less room, and panels open beside the bar = 연결형은 공간을 덜 차지하고 패널은 막대 옆에 열립니다
+In one piece they take less room = 하나로 이으면 공간이 줄어듭니다
 Compact = 간결하게
 Only the numbers, without curves and further words = 그래프와 부가 설명 없이 숫자만

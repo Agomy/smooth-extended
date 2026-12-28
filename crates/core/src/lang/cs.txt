@@ -605,6 +605,6 @@ On the bar while one with a battery is connected = Na liště, dokud je připoje
 Shape = Tvar
 Pills = Pilulky
 Joined = Spojené
-Joined takes less room, and panels open beside the bar = Spojené zaberou méně místa a panely se otevírají vedle lišty
+In one piece they take less room = Vcelku zaberou méně místa
 Compact = Kompaktně
 Only the numbers, without curves and further words = Jen čísla, bez křivek a dalších slov

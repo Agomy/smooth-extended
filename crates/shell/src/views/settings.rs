@@ -255,10 +255,7 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
-            // There they always float.
-            if !cfg.bar.joined() {
-                l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
-            }
+            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -270,7 +267,7 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
             l.section(tr("Islands"));
-            l.pick(tr("Shape"), tr("Joined takes less room, and panels open beside the bar"), picks!(cfg.bar.form, bar.form; tr("Pills") => Form::Pills, tr("Joined") => Form::Joined));
+            l.pick(tr("Shape"), tr("In one piece they take less room"), picks!(cfg.bar.form, bar.form; tr("Pills") => Form::Pills, tr("Joined") => Form::Joined, tr("Taskbar") => Form::Full));
             l.toggle(tr("Compact"), tr("Only the numbers, without curves and further words"), cfg.bar.compact, |c| c.bar.compact ^= true);
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));

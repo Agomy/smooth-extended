@@ -103,7 +103,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         n if n.starts_with("wide") => {
             st.cfg.bar.order = vec![Island::Gear, Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
             st.cfg.bar.compact = n.contains("compact");
-            st.cfg.bar.form = if n.contains("joined") { Form::Joined } else { Form::Pills };
+            st.cfg.bar.form = if n.contains("full") {
+                Form::Full
+            } else if n.contains("joined") {
+                Form::Joined
+            } else {
+                Form::Pills
+            };
             if n.contains("toast") {
                 st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
             } else {
@@ -540,9 +546,12 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, spread: bool) -> 
                 if spread {
                     all = layout::spread(st, sh, &mut ctx, &all);
                 }
-                let plate = layout::plate(st, &all).map(|r| r.offset(0.0, h - ctx.h));
+                let plate = layout::plate(st, ctx.w, &all).map(|r| r.offset(0.0, h - ctx.h));
                 if let Some(r) = plate {
-                    glass(p, st, r, r.h / 2.0);
+                    match st.cfg.bar.full() {
+                        true => glass(p, st, rect(r.x - 2.0, r.y, r.w + 4.0, r.h + 2.0), 0.0),
+                        false => glass(p, st, r, r.h / 2.0),
+                    }
                 }
                 for (n, (i, r)) in all.into_iter().enumerate() {
                     let r = r.offset(0.0, h - ctx.h);

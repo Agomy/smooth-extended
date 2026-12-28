@@ -19,15 +19,18 @@ those who use Smooth: what they will notice, in plain words.
   Windows their level, and Logitech's behind their own receivers, without G HUB. Some of those only tell their voltage: the level is then estimated and
   marked with ≈. Turn it on under Settings → Bar → Islands → Devices. Older versions and the original do not know this island and would put
   yours back in their first order, so turn it off before you go back to one.
-- The bar has a second shape, for those with many islands: “Joined” puts them on one piece of glass that is round only at its ends, with thin lines
-  between them. That takes a little less room. Panels then open beside the bar instead of growing out of it, and the progress of a song is
-  light along the upper and lower edge. Independent of that, “Compact” leaves out the curves and further words next to the numbers. Both are under
+- The bar has two more shapes, for those with many islands: “Joined” puts them on one piece of glass that is round only at its ends, with thin lines
+  between them. That takes a little less room. The progress of a song is light along the upper and
+  lower edge. “Taskbar” is the same from one side of the screen to the other, right at its edge; the islands stay in the middle and maximised windows
+  get a little higher. Independent of that, “Compact” leaves out the curves and further words next to the numbers. Both are under
   Settings → Bar → Islands, and pills stay as they are unless you change it.
 - For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
   of the game. It is off, so a game has the computer to itself as before.
 
 ### Better
 
+- “Floating panels” under Settings → Bar now counts for every island. While it is off, the panels of the processor, memory, graphics card, disks,
+  network, AI limits, weather and the others grow out of their island as well, like Start does. They used to float in any case.
 - With more apps open than fit in the bar, small pictures of the others take the place of the three dots. Point at them and the row opens out where
   it is, with every app in it; it closes again when the pointer leaves the bar. A mark below them says that the app in use is there, or one that
   wants something. While the row is open, what stands furthest from the pill may step out of sight.

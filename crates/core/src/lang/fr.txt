@@ -605,6 +605,6 @@ On the bar while one with a battery is connected = Dans la barre tant qu’un ap
 Shape = Forme
 Pills = Pastilles
 Joined = Unie
-Joined takes less room, and panels open beside the bar = Unie prend moins de place, les panneaux s’ouvrent à côté
+In one piece they take less room = D’un seul tenant, moins de place
 Compact = Compacte
 Only the numbers, without curves and further words = Seulement les nombres, sans courbes ni autres mots

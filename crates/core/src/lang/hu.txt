@@ -605,6 +605,6 @@ On the bar while one with a battery is connected = A sávon, amíg akkumulátoro
 Shape = Forma
 Pills = Kapszulák
 Joined = Egyben
-Joined takes less room, and panels open beside the bar = Egyben kevesebb hely kell, a panelek a sáv mellett nyílnak
+In one piece they take less room = Egyben kevesebb hely kell
 Compact = Tömör
 Only the numbers, without curves and further words = Csak a számok, görbék és további szavak nélkül

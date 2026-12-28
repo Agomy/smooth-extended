@@ -608,6 +608,6 @@ On the bar while one with a battery is connected = Na barra enquanto houver um c
 Shape = Forma
 Pills = Pílulas
 Joined = Unida
-Joined takes less room, and panels open beside the bar = Unida ocupa menos espaço e os painéis abrem ao lado da barra
+In one piece they take less room = Unidas ocupam menos espaço
 Compact = Compacta
 Only the numbers, without curves and further words = Só os números, sem curvas nem mais palavras
