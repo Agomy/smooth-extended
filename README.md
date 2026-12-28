@@ -2,7 +2,7 @@
 <p align="center">Smooth, the shell for Windows 11 with a floating bar of glass islands, and a closer look at what your computer is doing.</p>
 <p align="center"><a href="https://github.com/Agomy/smooth-extended/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a> · <a href="https://github.com/fursonek/smooth">The original Smooth</a></p>
 
-![Dark theme: the panels of the processor, the graphics card and the memory above the bar](docs/images/extended/panels-dark.jpg)
+![Dark theme: the panels of the processor, the graphics card, the network and the memory above the bar](docs/images/extended/panels-dark.jpg)
 
 This is a fork of [Smooth](https://github.com/fursonek/smooth) by fursonek, who made nearly everything you see here. It adds the things below, follows
 the releases of the original, and brings its own updates. If something is wrong here, please check that
@@ -24,6 +24,8 @@ it also happens in the original before you report it there.
 - **Notification area:** programs that were running before Smooth are there too, and their menus open where they should.
 - **Small things:** icons in Start are there while you scroll, and download and upload never share a colour.
 
+![The pill with light around it that shows how far the song has got, and with a notification](docs/images/extended/pill.jpg)
+
 ![Light theme: the same panels](docs/images/extended/panels-light.jpg)
 
 **Going back to the original:** turn the graphics card island off first. The original does not know it and would put your islands back in their
@@ -37,7 +39,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > **State: 0.6, early.** It runs, and it is careful with your taskbar, but it is young, so expect
 > rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
-![Quick settings, home panel and Start above the bar](docs/images/extended/overview.jpg)
+![Quick settings, home panel with a deck of music cards, and Start above the bar](docs/images/extended/overview.jpg)
 
 The people who build the original are on [Discord](https://discord.gg/ypYdthMUR6).
 
@@ -131,6 +133,8 @@ Replacing a part of the system is only acceptable if it can never leave you with
 - What the taskbar was like is written down **before** it is hidden.
 - A second, tiny process waits for the first. When Smooth quits, crashes or is killed, even together with its process tree, that one
   puts the taskbar back. After a crash it also starts Smooth again, unless it had been running for less than a minute.
+- The same goes for “do not disturb”, if you let Smooth take the place of the banners of Windows. After a power cut, Windows itself has it switched off
+  at the next sign-in.
 - No system file is touched, nothing is injected into other programs, no administrator rights are needed.
 - If all else fails: `smooth --restore`.
 
