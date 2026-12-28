@@ -40,6 +40,8 @@ pub struct Dash {
     top: f32,
     hover: Option<At1>,
     held: Option<(At1, Button)>,
+    /// The window it comes below; in front of all if there is none.
+    under: Option<isize>,
 }
 
 impl Dash {
@@ -74,6 +76,7 @@ impl Dash {
                 top: top / scale,
                 hover: None,
                 held: None,
+                under: None,
             })
         };
         make().inspect_err(|_| win::destroy(win))
@@ -123,7 +126,10 @@ impl Dash {
         self.parts = parts;
         if first {
             win::visible(self.win, true);
-            win::to_front(self.win);
+            match self.under.take() {
+                Some(w) => win::below(self.win, w),
+                None => win::to_front(self.win),
+            }
         }
         Ok(())
     }
@@ -197,7 +203,8 @@ impl App {
     }
     /// Put it back where it was, after a start or when the screens have changed.
     pub fn restore_dash(&mut self) {
-        self.dash = None;
+        // What lay on it stays there.
+        let under = self.dash.take().and_then(|d| win::above(d.win));
         let c = &self.st.cfg.dashboard;
         if !c.open {
             return;
@@ -205,6 +212,9 @@ impl App {
         // Its screen may only be switched off for the moment, so the choice stays.
         let Some(id) = util::monitors().iter().find(|m| m.name == c.screen).map(|m| m.id) else { return };
         self.open_dash(id);
+        if let Some(d) = &mut self.dash {
+            d.under = under;
+        }
     }
     /// Something happened on the dashboard. Everything else gets its event back.
     pub fn on_dash(&mut self, e: Ev) -> Option<Ev> {

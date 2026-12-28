@@ -368,6 +368,12 @@ pub fn to_front(h: isize) {
         }
     }
 }
+/// The window right above this one that can be seen. None if only those are above it that are always on top.
+pub fn above(h: isize) -> Option<isize> {
+    let next = |h: HWND| unsafe { GetWindow(h, GW_HWNDPREV) }.ok();
+    let seen = std::iter::successors(next(hwnd(h)), |h| next(*h)).find(|h| unsafe { IsWindowVisible(*h) }.as_bool())?;
+    (unsafe { GetWindowLongPtrW(seen, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 == 0).then(|| id(seen))
+}
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {
     unsafe {
