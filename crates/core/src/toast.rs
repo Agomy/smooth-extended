@@ -61,6 +61,28 @@ pub fn face(xml: &str) -> Option<Face> {
     None
 }
 
+/// What Windows calls the sound of an ordinary notification.
+pub const DEFAULT: &str = "Notification.Default";
+
+/// The sound it comes with, by the name Windows has for it. `None` when it is a silent one, and when it belongs to those that
+/// get through while Windows is quiet: alarms, calls, reminders and urgent ones, which Windows makes heard itself.
+pub fn sound(xml: &str) -> Option<String> {
+    let tag = |name: &str| {
+        let rest = &xml[xml.find(name)? + name.len()..];
+        Some(&rest[..end_of_tag(rest)?])
+    };
+    if tag("<toast").and_then(|t| attr(t, "scenario")).is_some_and(|s| ["alarm", "incomingCall", "reminder", "urgent"].iter().any(|k| s.eq_ignore_ascii_case(k))) {
+        return None;
+    }
+    let audio = tag("<audio").unwrap_or("");
+    if attr(audio, "silent").is_some_and(|s| s.eq_ignore_ascii_case("true") || s == "1") {
+        return None;
+    }
+    // A program may bring a file of its own, which only Windows finds.
+    let named = attr(audio, "src").and_then(|s| Some(s.strip_prefix("ms-winsoundevent:")?.to_string()));
+    Some(named.filter(|n| n.starts_with("Notification.")).unwrap_or_else(|| DEFAULT.into()))
+}
+
 /// Where a click on it leads, if that is an address anybody can open. Everything else in `launch` is
 /// for the program that sent it.
 pub fn link(xml: &str) -> Option<String> {
@@ -146,6 +168,23 @@ fn decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_notification_says_how_it_sounds() {
+        let of = |attrs: &str, audio: &str| sound(&format!("<toast{attrs}><visual/>{audio}</toast>"));
+        let is = |s: &str| Some(s.to_string());
+        assert_eq!(of("", ""), is(DEFAULT));
+        assert_eq!(of("", r#"<audio src="ms-winsoundevent:Notification.IM"/>"#), is("Notification.IM"));
+        assert_eq!(of(" scenario='default'", r#"<audio src="ms-appx:///ding.wav" loop="false"/>"#), is(DEFAULT));
+        assert_eq!(of("", r#"<audio src="ms-winsoundevent:SystemExit"/>"#), is(DEFAULT));
+        assert_eq!(of("", r#"<audio silent="false"/>"#), is(DEFAULT));
+        assert_eq!(of("", r#"<audio silent="true"/>"#), None);
+        // Windows lets these through and makes them heard itself.
+        for s in ["alarm", "incomingCall", "reminder", "urgent"] {
+            assert_eq!(of(&format!(r#" scenario="{s}""#), r#"<audio src="ms-winsoundevent:Notification.IM"/>"#), None, "{s}");
+        }
+        assert_eq!(sound(""), is(DEFAULT));
+        assert_eq!(sound(r#"<toast><audio silent="true"#), is(DEFAULT));
+    }
     #[test]
     fn reads_the_words() {
         let xml = &r#"<toast launch="a>b"><visual><binding template="ToastGeneric"><text hint-maxLines="1"> Ola &amp; Jan </text><text/><text></text>

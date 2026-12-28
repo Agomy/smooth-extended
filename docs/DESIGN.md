@@ -278,6 +278,22 @@ is shown instead.
 The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
 comes forward instead. A message never puts a window away, as a click on the icon does.
 
+Windows has no official way to keep only its banners away. `platform/banners.rs` uses what the switch for “do not disturb” in its settings talks to, which is
+not documented. A notification still gets onto the list then, but without a banner or a sound. The level is `PriorityOnly`, because the stricter `AlarmsOnly`
+also swallows calls and reminders. If the user wanted quiet before, or changes it in the meantime, that stays.
+
+Windows remembers this switch even over a restart, so there is more of a net than for the taskbar. Nothing is switched before two notes are written:
+`banners.txt`, with the number of the process it belongs to, and a line under `RunOnce` in the registry. Either is enough to know that it has to go back, and
+both go only once Windows has confirmed that it is off. These put it back: the main process on its way out or when Windows shuts down, the guard after a crash
+(also when an older version that knows nothing of it runs by then), the next start, `smooth --restore`, and `smooth --tidy`, which Windows itself runs from
+that line at the next sign-in, whether Smooth starts with Windows or not. The uninstaller waits until the running copy has ended, puts it back before it removes
+anything, and says so if Windows refuses. Several of them may meet, such as `--tidy` and the next start after a power cut, so a mutex lets only one of all
+processes at the switch and the notes at a time: otherwise one could throw away a note that another has just written. What no program can cover: a power cut after which `smooth.exe` is deleted without signing in.
+
+The sound is played only while Windows is quiet because of us,
+so none is heard twice; if the switch ever stops working, Windows goes on showing and sounding as before. What Windows lets through
+(`toast::sound`) has no sound of ours.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its

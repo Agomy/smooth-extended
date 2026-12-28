@@ -13,6 +13,10 @@ those who use Smooth: what they will notice, in plain words.
   one of the dots, to bring another one to the front. The buttons are for the card in front, and the pill shows the same one.
 - The network panel shows which programs move the most data. Windows gives only one number for each, download and upload together. Click a program to
   bring its window forward, right-click for more, as in the other lists.
+- Smooth can take the place of the banners Windows shows for notifications, with the sounds chosen in Windows. Turn it on under
+  Settings → Notifications → Instead of the banners of Windows. Smooth then switches on “do not disturb” in Windows, and off again when
+  it closes, crashes or is removed, even after a power cut. Alarms, calls and reminders still come from Windows. Buttons in a banner,
+  such as Reply, are not in the pill.
 
 ## 0.6.0+1
 

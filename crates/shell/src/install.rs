@@ -4,7 +4,7 @@ use crate::win::{call, Call};
 use smooth_core::i18n::tr;
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
-use smooth_platform::{apps, taskbar, util};
+use smooth_platform::{apps, banners, util, wins};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -121,9 +121,25 @@ pub fn uninstall() -> Done {
         return Ok(());
     }
     let to = home().join("smooth.exe");
-    call(Call::Quit);
-    std::thread::sleep(Duration::from_millis(1500));
-    taskbar::restore();
+    if let Some(pid) = call(Call::Quit) {
+        // Nothing of it may be left to change Windows again.
+        if !crate::guard::ended(pid, Duration::from_secs(10)) {
+            wins::end(pid);
+            crate::guard::ended(pid, Duration::from_secs(5));
+        }
+    }
+    crate::guard::restore();
+    // The note about it goes with the program, so this is the last chance.
+    for _ in 0..5 {
+        if !banners::held() {
+            break;
+        }
+        banners::give_back(Duration::from_secs(3));
+    }
+    if banners::held() {
+        ask(tr("Windows still holds back its notifications. Turn off “Do not disturb” in the settings that open next."), MB_OK | MB_ICONWARNING);
+        util::open("ms-settings:notifications");
+    }
     if claude_undo().is_ok() {
         // Both were only there to give the status line back.
         for f in [earlier_line(), before_us(&claude_settings())] {

@@ -22,7 +22,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, banners, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -1344,6 +1344,7 @@ impl App {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
+                self.to.notes(notify::Cmd::Replace(false));
                 taskbar::give_back(Duration::ZERO);
             }
         }
@@ -1394,7 +1395,11 @@ impl App {
             taskbar::give_back(Duration::ZERO);
             self.st.tray.clear();
         }
+        self.take_banners();
         self.reserve();
+    }
+    fn take_banners(&self) {
+        self.to.notes(notify::Cmd::Replace(!self.run.trial && self.st.cfg.replaces_banners()));
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
@@ -1908,6 +1913,9 @@ impl App {
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
+        if let Some(s) = n.sound.as_ref().filter(|_| self.st.cfg.alerts.sound && !self.quiet()) {
+            self.to.notes(notify::Cmd::Ring(s.clone()));
+        }
         // The same thing said twice: by a program and by the phone, or as a balloon that Windows
         // turns into a notification.
         let text = format!("{}\n{}", n.title, n.body);
@@ -1937,7 +1945,7 @@ impl App {
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
+        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None, sound: None };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
@@ -2056,7 +2064,7 @@ impl App {
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
+                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None, sound: None });
                 }
             }
         }
@@ -2257,6 +2265,9 @@ impl App {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
             self.st.notes_denied = false;
+            self.take_banners();
+        } else if was.replaces_banners() != now.replaces_banners() {
+            self.take_banners();
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
@@ -2323,6 +2334,7 @@ impl App {
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
+            banners::close(Duration::ZERO);
             taskbar::give_back(Duration::from_secs(2));
         }
     }

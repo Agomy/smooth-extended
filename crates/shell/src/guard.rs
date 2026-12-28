@@ -1,6 +1,6 @@
 //! A second, tiny process that waits for the first one to end. However that happens, the
 //! Windows taskbar comes back.
-use smooth_platform::{taskbar, util};
+use smooth_platform::{banners, taskbar, util};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::time::Duration;
@@ -26,10 +26,22 @@ pub fn detach(pid: u32) {
     spawn("--watch", pid);
 }
 
+/// Give Windows back all that is ours for as long as we run.
+pub fn restore() {
+    banners::give_back(Duration::from_secs(2));
+    taskbar::restore();
+}
+
+/// The banners of Windows, which the next copy only looks after if it knows about them: an older version does not.
+fn left(pid: u32) {
+    banners::give_back_from(pid, Duration::from_secs(3));
+}
+
 /// The guard itself.
 pub fn watch(pid: u32) {
     let code = unsafe {
         let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            left(pid);
             return taskbar::restore();
         };
         // Holds almost nothing in memory while it waits.
@@ -41,6 +53,7 @@ pub fn watch(pid: u32) {
         let _ = CloseHandle(p);
         (code, util::now() - started)
     };
+    left(pid);
     // The next copy may be there already. It looks after the taskbar itself.
     if !running() {
         taskbar::restore();
@@ -52,17 +65,23 @@ pub fn watch(pid: u32) {
     let (code, lived) = code;
     if (code == PANIC || code >= 0xC000_0000) && lived > 60 {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = Command::new(exe).spawn();
+            if Command::new(exe).spawn().is_ok() {
+                return;
+            }
         }
-        return;
     }
     // Explorer itself may be down, or just starting. Wait until there is a taskbar to give back,
     // unless another copy has taken over.
     for _ in 0..600 {
-        if !taskbar::hidden() || running() {
+        let bar = taskbar::hidden() && !running();
+        if !bar && !banners::left_by(pid) {
             break;
         }
         std::thread::sleep(second);
+        left(pid);
+        if !bar {
+            continue;
+        }
         taskbar::restore();
         if !taskbar::hidden() {
             std::thread::sleep(second * 2);

@@ -265,6 +265,10 @@ pub struct SearchCfg {
 pub struct Alerts {
     pub do_not_disturb: bool,
     pub in_pill: bool,
+    /// Windows keeps its own banners to itself while the pill shows them.
+    pub replace: bool,
+    /// The sound Windows does not make then.
+    pub sound: bool,
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
@@ -381,7 +385,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, replace: false, sound: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -443,6 +447,10 @@ impl Config {
         };
         c.repair();
         c
+    }
+    /// Should Windows leave showing notifications to us?
+    pub fn replaces_banners(&self) -> bool {
+        self.alerts.in_pill && self.alerts.replace
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {

@@ -1,14 +1,15 @@
 //! Notifications that other apps show.
+use crate::banners;
 use crate::sqlite::Db;
 use crate::Post;
 use smooth_core::looks::Looks;
-use smooth_core::toast::{face, lines, link, Face};
+use smooth_core::toast::{face, lines, link, sound, Face, DEFAULT};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
 use windows::UI::Notifications::Management::*;
 use windows::UI::Notifications::*;
@@ -25,6 +26,8 @@ pub struct Note {
     pub face: Option<Face>,
     /// Where a click leads, when the notification says so itself.
     pub link: Option<String>,
+    /// The sound of Windows it comes with, unless it is a silent one or Windows never leaves it to us.
+    pub sound: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -33,12 +36,19 @@ pub enum Event {
     /// Everything there is, and which of it is new.
     All(Vec<Note>, Vec<u32>),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Cmd {
     Look,
     Remove(u32),
     Clear,
+    /// Whether Windows should keep its own banners and sounds to itself.
+    Replace(bool),
+    /// Make the sound of a notification, if Windows did not.
+    Ring(String),
 }
+
+/// How long one sound stands for all that comes in.
+const RING: Duration = Duration::from_secs(3);
 
 /// The list that Windows itself keeps.
 fn database() -> Option<PathBuf> {
@@ -63,6 +73,8 @@ fn stamp() -> Option<(Stamp, Option<Stamp>)> {
 /// from the last time.
 fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
     const ONE: &CStr = c"SELECT n.Payload, h.PrimaryId, n.ArrivalTime FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id = ?1 ORDER BY n.ArrivalTime DESC LIMIT 1";
+    // Whether the user lets this program make sounds.
+    const AUDIBLE: &CStr = c"SELECT s.Value FROM Notification n JOIN HandlerSettings s ON s.HandlerId = n.HandlerId WHERE n.Id = ?1 AND s.SettingKey = 's:audio'";
     let db = Db::open(&database()?)?;
     let mut out = vec![];
     for id in ids {
@@ -78,6 +90,7 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
             face: face(&xml),
             link: link(&xml),
+            sound: sound(&xml).filter(|_| db.rows(AUDIBLE, *id as i64).is_none_or(|r| r.iter().flatten().all(|v| v != "0"))),
         });
     }
     Some(out)
@@ -105,6 +118,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
         face: None,
         link: None,
+        sound: Some(DEFAULT.into()),
     })
 }
 
@@ -137,6 +151,9 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         // Still to be done, if the look right after it fails.
         let (mut cleared, mut forced) = (false, false);
         let mut looks = Looks::default();
+        // Whether the banners of Windows should go, and whether that was seen to.
+        let (mut replace, mut replaced) = (false, false);
+        let mut rang: Option<Instant> = None;
         loop {
             // The change event only works for packaged apps, so look every now and then. Every notification
             // there is costs several calls into another process, so ask first whether anything was written.
@@ -153,6 +170,21 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     looks.again();
                 }
                 Ok(Cmd::Look) => looks.again(),
+                Ok(Cmd::Replace(on)) => {
+                    if !on {
+                        banners::restore();
+                    }
+                    (replace, replaced) = (on, false);
+                    looks.again();
+                }
+                Ok(Cmd::Ring(name)) => {
+                    // Several at once, or the same from a program and from the phone, are one sound.
+                    if rang.is_none_or(|t| t.elapsed() > RING) {
+                        rang = Some(Instant::now());
+                        banners::ring(&name);
+                    }
+                    continue;
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(_) => break,
             }
@@ -161,8 +193,17 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 continue;
             }
             if !allowed(l.GetAccessStatus()) {
+                // Nobody else would show them.
+                if replaced {
+                    banners::restore();
+                    replaced = false;
+                }
                 looks.again();
                 continue;
+            }
+            if replace && !replaced {
+                banners::take();
+                replaced = true;
             }
             let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else {
                 looks.again();
@@ -205,6 +246,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 post(Event::All(now, new));
             }
         }
+        banners::restore();
     });
     tx
 }
