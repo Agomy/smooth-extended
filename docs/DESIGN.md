@@ -156,6 +156,10 @@ The light around the pill that shows how far a song has got is a mask that is pa
 (`compose/glow.rs`). Its numbers live in the compositor, so nothing is painted while the song goes on: they are set again when the light would move by about a
 pixel, every one to ten seconds, and not at all when the music is paused or the bar cannot be seen.
 
+The same light lies around the end with the clock while there are notifications nobody has looked at. It stands still, so it costs nothing.
+Windows does not say what was looked at, so `core/seen.rs` remembers it.
+
+
 Every player that Windows knows is followed, not only the one Windows would control, so turning the deck of music cards shows the next one at once.
 Which card is in front is decided in `core/deck.rs`: the one that was picked, until it is silent and another begins to play, or else the choice of Windows.
 The front card is a layer of its own. When another one comes, the old layer sinks and fades while the new one rises, and the rest of the panel stays as it is.
@@ -369,6 +373,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
+| `seen.json` | which notifications you have looked at |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |

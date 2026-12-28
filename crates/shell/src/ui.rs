@@ -181,8 +181,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
-    /// Light along the edge of the glass, up to a share of its width.
-    pub glow: Option<(f32, Color)>,
+    /// Light along the edge of the glass.
+    pub glow: Option<smooth_compose::Light>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,

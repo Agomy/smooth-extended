@@ -118,6 +118,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub seen: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -293,6 +294,7 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.seen = store::load(&file("seen.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -372,6 +374,9 @@ impl App {
             quit: false,
         };
         a.tidy();
+        if a.st.seen.begin(util::now()) {
+            a.keep_seen();
+        }
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
@@ -477,6 +482,7 @@ impl App {
             self.aside();
         }
         self.mind_spread();
+        self.look_at_notes();
         if self.dirty != 0 {
             let spread: Vec<bool> = self.screens.iter().map(|s| s.spread).collect();
             let dirty = std::mem::take(&mut self.dirty);
@@ -2023,6 +2029,10 @@ impl App {
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
                 self.st.notes = v;
+                let list = self.note_times();
+                if self.st.seen.listed(&list, util::now()) {
+                    self.keep_seen();
+                }
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
@@ -2033,6 +2043,30 @@ impl App {
             }
         }
         self.dirty |= topic::NOTES;
+    }
+    fn note_times(&self) -> Vec<(u32, i64)> {
+        self.st.notes.iter().map(|n| (n.id, n.at)).collect()
+    }
+    fn keep_seen(&mut self) {
+        self.unsaved.seen = true;
+        self.after(Tick::Save, 400);
+        self.dirty |= topic::NOTES;
+    }
+    /// This notification was told in another way and needs no light.
+    pub fn saw(&mut self, id: u32) {
+        if id != 0 {
+            self.st.seen.one(id);
+            self.keep_seen();
+        }
+    }
+    /// With the list open, everything in it has been looked at.
+    fn look_at_notes(&mut self) {
+        if self.panel() == Some(&What::Home) && !self.st.notes_denied && crate::views::home::tab(&self.st) == Some(Tab::Notes) {
+            let list = self.note_times();
+            if self.st.seen.all(&list, util::now()) {
+                self.keep_seen();
+            }
+        }
     }
     pub fn quiet(&self) -> bool {
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
@@ -2048,10 +2082,12 @@ impl App {
         let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
         self.said = (text, Instant::now());
         if again || self.told_by_shot(&n.aumid) {
+            self.saw(n.id);
             return;
         }
         // The agents of T3 Code are told about by `agents`, which knows the thread.
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
+            self.saw(n.id);
             return;
         }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
@@ -2059,6 +2095,7 @@ impl App {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
                 self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
+                self.saw(n.id);
                 self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
                 self.dirty |= topic::PILL;
                 return;
@@ -2469,6 +2506,9 @@ impl App {
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+        }
+        if u.seen {
+            ok &= store::save(&file("seen.json"), &st.seen).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

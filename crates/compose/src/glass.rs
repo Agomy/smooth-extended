@@ -4,7 +4,7 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
-use crate::glow::{self, Glow};
+use crate::glow::{self, Glow, Light};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -408,18 +408,23 @@ impl Glass {
         fade(v, None, if col.is_some() { 1.0 } else { 0.0 }, time, Duration::ZERO)
     }
 
-    /// Light along the edge, filled from the left up to a share of the width; `None` puts it out.
-    pub fn glow(&self, want: Option<(f32, Color)>, spring: Option<Spring>, time: Duration) -> Result<()> {
+    /// Light along the edge; `None` puts it out.
+    pub fn glow(&self, want: Option<Light>, spring: Option<Spring>, time: Duration) -> Result<()> {
         let mut slot = self.glow.borrow_mut();
-        let Some((share, col)) = want else { return slot.as_ref().map_or(Ok(()), |g| g.hide(time)) };
+        let Some(light) = want else { return slot.as_ref().map_or(Ok(()), |g| g.hide(time)) };
+        // Around the round end of a row it needs the round form.
+        let straight = self.bare.get() && !(light.is_tail() && !self.open.get().1);
+        if let Some(old) = slot.take_if(|g| g.kind != (light.is_tail(), straight)) {
+            self.root.Children()?.Remove(&old.visual)?;
+        }
         if slot.is_none() {
             let form = self.form.borrow();
             let Some((form, scale)) = form.as_ref() else { return Ok(()) };
-            let g = Glow::new(&self.gfx, &form[self.bare.get() as usize], self.bare.get(), &self.props, *scale, col)?;
+            let g = Glow::new(&self.gfx, &form[straight as usize], straight, &self.props, *scale, light)?;
             self.root.Children()?.InsertAbove(&g.visual, &self.rim)?;
             *slot = Some(g);
         }
-        slot.as_ref().unwrap().show(&self.gfx, share, col, spring, time)
+        slot.as_ref().unwrap().show(&self.gfx, light, spring, time)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

@@ -4,6 +4,7 @@ pub mod effect;
 pub mod gfx;
 pub mod glass;
 pub mod glow;
+pub use glow::Light;
 pub mod painter;
 pub mod parts;
 pub mod play;

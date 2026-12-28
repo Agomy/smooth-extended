@@ -24,6 +24,9 @@ those who use Smooth: what they will notice, in plain words.
   lower edge. “Taskbar” is the same from one side of the screen to the other, right at its edge; the islands stay in the middle and maximised windows
   get a little higher. Independent of that, “Compact” leaves out the curves and further words next to the numbers. Both are under
   Settings → Bar → Islands, and pills stay as they are unless you change it.
+- Notifications you have not looked at leave a light by the clock, in the colour of the program that sent them; with two programs the colours run into
+  each other. Click the clock to see them, and the light goes out. Smooth remembers over a restart what you have seen, and muted programs do not count.
+  You can turn it off under Settings → Notifications → Light for unread ones.
 - For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
   of the game. It is off, so a game has the computer to itself as before.
 

@@ -1,4 +1,4 @@
-//! Light along the edge of a piece of glass that fills from left to right.
+//! Light along the edge of a piece of glass: it fills from left to right, or lies around the right end.
 //!
 //! Its form is painted once and stretched like the shadow; how far it goes and its colour are a gradient behind that.
 use crate::gfx::Gfx;
@@ -24,6 +24,50 @@ pub fn light(d: f32) -> f32 {
     let halo = if d > 0.0 { 0.5 * (1.0 - d / REACH).max(0.0).powf(2.2) } else { 0.5 * (1.0 + d / DEPTH).max(0.0).powf(2.2) };
     core.max(halo)
 }
+/// What the light says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Light {
+    /// So much of the width, from the left.
+    Fill(f32, Color),
+    /// It lies around the right end and fades out over this length. The colours are the one further in and the one at the end.
+    Tail(f32, [Color; 2]),
+}
+impl Light {
+    pub fn is_tail(&self) -> bool {
+        matches!(self, Light::Tail(..))
+    }
+    fn amount(&self) -> f32 {
+        match self {
+            Light::Fill(v, _) | Light::Tail(v, _) => *v,
+        }
+    }
+    fn colors(&self) -> [Color; 3] {
+        match *self {
+            Light::Fill(_, c) => colors(c),
+            Light::Tail(_, [a, b]) => [a.alpha(0.0), a, b],
+        }
+    }
+    /// Where these colours are, for a glass of width `w`: shares of the way from `REACH` before it to `REACH` after it.
+    fn stops(&self, w: f32) -> [f32; 3] {
+        let all = w + 2.0 * REACH;
+        match *self {
+            Light::Fill(share, _) => {
+                let (from, to) = head(share, w);
+                [0.0, (from + REACH) / all, (to + REACH) / all]
+            }
+            Light::Tail(len, _) => [1.0 - (REACH + len) / all, 1.0 - (REACH + len * TURN) / all, 1.0],
+        }
+        .map(|v| v.clamp(0.0, 1.0))
+    }
+    /// Both together, for a gradient.
+    pub fn gradient(&self, w: f32) -> [(f32, Color); 3] {
+        let (at, c) = (self.stops(w), self.colors());
+        [0, 1, 2].map(|i| (at[i], c[i]))
+    }
+}
+/// The part of a tail that has its full colour.
+const TURN: f32 = 0.5;
+
 /// Where the light begins to end and where it has ended, for a glass of width `w`, from its left edge.
 pub fn head(share: f32, w: f32) -> (f32, f32) {
     let at = w * share;
@@ -62,17 +106,20 @@ pub struct Glow {
     pub visual: SpriteVisual,
     props: CompositionPropertySet,
     stops: [CompositionColorGradientStop; 3],
-    share: RefCell<Animated>,
-    color: Cell<Color>,
+    amount: RefCell<Animated>,
+    colors: Cell<[Color; 3]>,
     on: Cell<bool>,
+    /// What it was made for: a tail, and with straight ends.
+    pub(crate) kind: (bool, bool),
+    scale: f32,
 }
 
 impl Glow {
     /// `glass`: the numbers of the shape it follows. `straight` goes with such a form.
-    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, straight: bool, glass: &CompositionPropertySet, scale: f32, col: Color) -> Result<Glow> {
+    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, straight: bool, glass: &CompositionPropertySet, scale: f32, light: Light) -> Result<Glow> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        props.InsertScalar(h!("share"), 0.0)?;
+        props.InsertScalar(h!("amount"), 0.0)?;
         let expr = |e: String| -> Result<ExpressionAnimation> {
             let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
             x.SetReferenceParameter(h!("g"), glass)?;
@@ -90,34 +137,42 @@ impl Glow {
         let line = c.CreateLinearGradientBrush()?;
         line.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         line.SetEndPoint(Vector2 { X: 1.0, Y: 0.0 })?;
-        let cols = colors(col);
+        let cols = light.colors();
         let stop = |i: usize| c.CreateColorGradientStopWithOffsetAndColor(i as f32 / 2.0, ui_color(cols[i]));
         let stops = [stop(0)?, stop(1)?, stop(2)?];
         for s in &stops {
             line.ColorStops()?.Append(s)?;
         }
-        // The same as `head`.
-        for (s, ends) in stops[1..].iter().zip([format!("- {r} * (1 - t.share)"), format!("+ {r} * t.share")]) {
-            s.StartAnimation(h!("Offset"), &expr(format!("Clamp(({r} + g.w * t.share {ends}) / (g.w + {}), 0, 1)", r * 2.0))?)?;
+        // The same as `Light::stops`.
+        if light.is_tail() {
+            for (s, part) in stops.iter().zip([1.0, TURN]) {
+                s.StartAnimation(h!("Offset"), &expr(format!("Clamp(1 - ({r} + t.amount * {part}) / (g.w + {}), 0, 1)", r * 2.0))?)?;
+            }
+        } else {
+            for (s, ends) in stops[1..].iter().zip([format!("- {r} * (1 - t.amount)"), format!("+ {r} * t.amount")]) {
+                s.StartAnimation(h!("Offset"), &expr(format!("Clamp(({r} + g.w * t.amount {ends}) / (g.w + {}), 0, 1)", r * 2.0))?)?;
+            }
         }
         let brush = c.CreateMaskBrush()?;
         brush.SetSource(&line)?;
         brush.SetMask(form)?;
         visual.SetBrush(&brush)?;
-        Ok(Glow { visual, props, stops, share: RefCell::new(Animated::new(0.0)), color: Cell::new(col), on: Cell::new(false) })
+        Ok(Glow { visual, props, stops, amount: RefCell::new(Animated::new(0.0)), colors: Cell::new(cols), on: Cell::new(false), kind: (light.is_tail(), straight), scale })
     }
-    /// Fill it up to `share`. Small steps are just taken, larger ones glide.
-    pub fn show(&self, gfx: &Gfx, share: f32, col: Color, spring: Option<Spring>, time: Duration) -> Result<()> {
-        if self.color.replace(col) != col {
-            for (s, c) in self.stops.iter().zip(colors(col)) {
+    /// Fill it so far. Small steps are just taken, larger ones glide.
+    pub fn show(&self, gfx: &Gfx, light: Light, spring: Option<Spring>, time: Duration) -> Result<()> {
+        let cols = light.colors();
+        if self.colors.replace(cols) != cols {
+            for (s, c) in self.stops.iter().zip(cols) {
                 s.SetColor(ui_color(c))?;
             }
         }
         let was = self.on.replace(true);
-        let mut a = self.share.borrow_mut();
-        let far = (a.target() - share).abs() > 0.015;
-        if a.target() != share {
-            drive(&gfx.compositor, &self.props, h!("share"), &mut a, share, spring.filter(|_| was && far), Instant::now())?;
+        let mut a = self.amount.borrow_mut();
+        let to = if light.is_tail() { light.amount() * self.scale } else { light.amount() };
+        let far = (a.target() - to).abs() > 0.015;
+        if a.target() != to {
+            drive(&gfx.compositor, &self.props, h!("amount"), &mut a, to, spring.filter(|_| was && far), Instant::now())?;
         }
         if !was {
             fade(&self.visual, None, 1.0, time, Duration::ZERO)?;
@@ -149,5 +204,17 @@ mod tests {
         assert_eq!(head(1.0, 200.0), (200.0, 200.0 + REACH));
         let (a, b) = head(0.5, 200.0);
         assert_eq!((a + b) / 2.0, 100.0);
+        let s = Light::Fill(0.5, Color::WHITE).stops(200.0);
+        assert!((s[1] + s[2] - 1.0).abs() < 1e-6 && s[0] == 0.0);
+    }
+    #[test]
+    fn a_tail_lies_at_the_right_end_only() {
+        let g = Light::Tail(100.0, [Color::WHITE, Color::BLACK]).gradient(274.0);
+        let at = |i: usize| g[i].0 * 300.0 - REACH;
+        assert!((at(0) - 174.0).abs() < 0.01, "dark up to there");
+        assert!(at(0) < at(1) && at(1) < at(2));
+        assert_eq!((g[0].1.a, g[1].1, g[2].1), (0.0, Color::WHITE, Color::BLACK));
+        // Longer than the glass: it begins at the left end.
+        assert_eq!(Light::Tail(900.0, [Color::WHITE; 2]).gradient(100.0)[0].0, 0.0);
     }
 }

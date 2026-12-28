@@ -2,7 +2,7 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_compose::Align;
+use smooth_compose::{Align, Light};
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
@@ -382,13 +382,23 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+            let mut now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+            let new = st.unread().count();
+            if new > 0 {
+                now += &format!(", {}: {new}", tr("Notifications"));
+            }
+            let from = f.x;
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
             f.gap(edge);
+            // It stays by the clock until someone has looked.
+            let len = f.x - from + 26.0;
+            if let Some(ui) = &mut f.ui {
+                ui.out.glow = st.unread_colors().map(|c| Light::Tail(len, c));
+            }
             return;
         }
         _ => {}
@@ -718,7 +728,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(14.0);
             f.add(26.0, |ui, r| {
                 ui.out.wave = Some((r.center(26.0, 20.0), music_color(st)));
-                ui.out.glow = st.song().map(|s| (s, music_color(st)));
+                ui.out.glow = st.song().map(|s| Light::Fill(s, music_color(st)));
             });
             f.gap(16.0);
         }

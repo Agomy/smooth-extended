@@ -110,6 +110,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             } else {
                 Form::Pills
             };
+            if n.contains("unread") {
+                // Both of them are new.
+                st.seen = smooth_core::seen::Seen::default();
+            }
             if n.contains("toast") {
                 st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
             } else {
@@ -470,8 +474,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
-        if let Some((share, c)) = out.glow {
-            p.glow(rect(0.0, 0.0, r.w, r.h), (!st.cfg.bar.joined()).then_some(views::radius(w, r.h)), share, c);
+        if let Some(g) = out.glow {
+            p.glow(rect(0.0, 0.0, r.w, r.h), (!st.cfg.bar.joined()).then_some(views::radius(w, r.h)), g);
         }
         for s in &out.sprites {
             draw_sprite(p, &st.pal, &s.draw, s.r);
@@ -807,6 +811,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         note(1, "Mail", "MSEdge", "Olek Kowal", "Are we still on for tomorrow? I can bring the prints.", 240),
         note(2, "Calendar", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Design review", "Starts in 15 minutes in the small room", 3000),
     ];
+    let shown: Vec<_> = st.notes.iter().map(|n| (n.id, n.at)).collect();
+    st.seen.all(&shown, utc);
     st.code = Some(Code { digits: "482913".into(), from: "Messages".into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
     for (t, k) in [
         (500, StashKind::Text("https://www.rust-lang.org/learn".into())),

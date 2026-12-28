@@ -53,6 +53,13 @@ impl App {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
+            // The light by the clock leads to what it is about.
+            Act::Toggle(What::Home) if at.slot == Slot::Bar(Island::Status) && self.st.unread().next().is_some() => {
+                self.set_field(None);
+                self.st.tab = Tab::Notes;
+                let from = self.st.cfg.bar.floating_panels.then_some(at.from);
+                self.open(What::Home, Some(at.monitor), from)
+            }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)

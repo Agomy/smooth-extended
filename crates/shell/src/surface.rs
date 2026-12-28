@@ -933,8 +933,8 @@ impl Surface {
     /// The song went on. Nothing has to be painted for that.
     pub fn song(&mut self, cx: &Cx, share: f32) -> Result<()> {
         match &mut self.page.out.glow {
-            Some(g) => g.0 = share,
-            None => return Ok(()),
+            Some(smooth_compose::Light::Fill(v, _)) => *v = share,
+            _ => return Ok(()),
         }
         self.light(cx)
     }

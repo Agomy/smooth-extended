@@ -417,6 +417,10 @@ pub struct State {
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
+    /// The colours of the pictures that were asked for.
+    colors: RefCell<HashMap<String, Option<Color>>>,
+    /// Which notifications the user has looked at.
+    pub seen: smooth_core::seen::Seen,
 
     /// Everything that could play, and the one in front of it.
     pub deck: Vec<Card>,
@@ -523,6 +527,8 @@ impl State {
             shortcuts: vec![],
             icons: Default::default(),
             wanted: Default::default(),
+            colors: Default::default(),
+            seen: Default::default(),
             track: None,
             players: vec![],
             cover: None,
@@ -814,8 +820,29 @@ impl State {
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
-    pub fn unread(&self) -> usize {
-        self.notes.len()
+    /// Notifications that call for a look: not seen yet, not from a muted program, and no longer in the pill.
+    pub fn unread(&self) -> impl Iterator<Item = &os::notify::Note> {
+        let on = self.cfg.alerts.unread && self.cfg.home.notifications;
+        let told = self.toast.as_ref().map(|t| t.note.id);
+        self.notes.iter().filter(move |n| on && Some(n.id) != told && !self.seen.has(n.id, n.at) && !self.cfg.alerts.muted.contains(&n.aumid))
+    }
+    /// The colours of the two programs that sent one last, the newer one second. Twice the same if there is only one.
+    pub fn unread_colors(&self) -> Option<[Color; 2]> {
+        let mut new: Vec<_> = self.unread().map(|n| (n.at, self.sender(n))).collect();
+        new.sort_by_key(|n| std::cmp::Reverse(n.0));
+        let last = new.first()?.1.clone();
+        let other = new.iter().find(|n| n.1 != last).map_or(&last, |n| &n.1);
+        Some([self.app_color(other), self.app_color(&last)])
+    }
+    /// The colour of an app's picture. Until that is there, or if it is grey, it is the one of the interface.
+    fn app_color(&self, id: &str) -> Color {
+        let Some(b) = self.icon(id).filter(|_| !id.is_empty()) else { return self.pal.accent };
+        let mut known = self.colors.borrow_mut();
+        let found = known.entry(id.to_string()).or_insert_with(|| {
+            let rgba: Vec<u8> = b.bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+            smooth_core::color::accent(&rgba)
+        });
+        found.unwrap_or(self.pal.accent)
     }
 }
 

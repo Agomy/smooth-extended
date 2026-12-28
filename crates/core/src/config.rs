@@ -302,6 +302,8 @@ pub struct Alerts {
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
+    /// Light by the clock as long as there are some nobody has looked at.
+    pub unread: bool,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
     pub muted: Vec<String>,
@@ -439,7 +441,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, replace: false, sound: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, replace: false, sound: true, codes: true, seconds: 6, agents: Agents::Off, unread: true, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {
