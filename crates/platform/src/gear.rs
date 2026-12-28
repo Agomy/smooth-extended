@@ -2,6 +2,7 @@
 //! in the way their devices understand (HID++); nothing is ever set, and no program of Logitech's is needed.
 use crate::Post;
 use smooth_core::gear::{hidpp, kind_of, short, Charge, Device, Kind};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::time::{Duration, Instant};
@@ -31,8 +32,16 @@ enum Reply {
     Silent,
 }
 
-/// One end of a receiver or a device that takes long messages.
-struct Line(HANDLE);
+/// What there is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    pub devices: Vec<Device>,
+    /// There is a receiver, but nothing behind it has answered yet: its mouse sleeps or is switched off.
+    pub silent: bool,
+}
+
+/// One end of a receiver or a device that takes long messages. And whether anything there has answered.
+struct Line(HANDLE, Cell<bool>);
 impl Drop for Line {
     fn drop(&mut self) {
         unsafe {
@@ -45,7 +54,7 @@ impl Line {
         unsafe {
             let share = FILE_SHARE_READ | FILE_SHARE_WRITE;
             // With no rights at first: mice and keyboards belong to Windows, and nobody else may be bothered by a look.
-            let l = Line(CreateFileW(path, 0, share, None, OPEN_EXISTING, Default::default(), None).ok()?);
+            let l = Line(CreateFileW(path, 0, share, None, OPEN_EXISTING, Default::default(), None).ok()?, Cell::default());
             let mut about = PHIDP_PREPARSED_DATA::default();
             if !HidD_GetPreparsedData(l.0, &mut about) {
                 return None;
@@ -56,7 +65,7 @@ impl Line {
             if !ok || caps.UsagePage < 0xFF00 || (caps.InputReportByteLength, caps.OutputReportByteLength) != (LONG as u16, LONG as u16) {
                 return None;
             }
-            CreateFileW(path, (GENERIC_READ | GENERIC_WRITE).0, share, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None).ok().map(Line)
+            CreateFileW(path, (GENERIC_READ | GENERIC_WRITE).0, share, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None).ok().map(|h| Line(h, Cell::default()))
         }
     }
 
@@ -96,6 +105,7 @@ impl Line {
             if left.is_zero() || !self.pass(&mut m, false, left) {
                 return Reply::Silent;
             }
+            self.1.set(self.1.get() || m[1] == slot);
             match m {
                 [0x11, s, p, g, ..] if (s, p, g) == (slot, place, f) => return Reply::Answer(m[4..].try_into().unwrap()),
                 [0x11, s, 0xFF | 0x8F, p, g, ..] if (s, p, g) == (slot, place, f) => return Reply::Refused,
@@ -159,11 +169,11 @@ pub struct Watch(HashMap<(String, u8), Known>);
 
 impl Watch {
     /// Everything with a battery that is there now.
-    pub fn look(&mut self) -> Vec<Device> {
-        let mut there = vec![];
+    pub fn look(&mut self) -> Found {
+        let (mut there, mut silent) = (vec![], false);
         for path in paths() {
             let Some(line) = Line::open(&path) else { continue };
-            let path = path.to_string();
+            let (path, before) = (path.to_string(), there.len());
             let itself = self.0.contains_key(&(path.clone(), ITSELF)) || line.place(ITSELF, hidpp::NAME).is_some();
             for slot in if itself { ITSELF..=ITSELF } else { 1..=6 } {
                 let key = (path.clone(), slot);
@@ -171,6 +181,7 @@ impl Watch {
                     there.push(key);
                 }
             }
+            silent |= there.len() == before && !line.1.get();
         }
         self.0.retain(|k, _| there.contains(k));
         let mut all: Vec<&Known> = self.0.values().collect();
@@ -188,7 +199,7 @@ impl Watch {
             }
         }
         out.sort_by_key(|d| (d.kind as u8, d.name.to_lowercase()));
-        out
+        Found { devices: out, silent }
     }
 
     /// Ask one of them. Nothing: it is not there, or has no battery.
@@ -220,7 +231,7 @@ impl Watch {
 }
 
 /// Looks whenever it is asked to.
-pub fn start(post: Post<Vec<Device>>) -> Sender<()> {
+pub fn start(post: Post<Found>) -> Sender<()> {
     let (tx, rx) = channel();
     crate::util::thread("gear", move || {
         let mut w = Watch::default();

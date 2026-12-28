@@ -86,6 +86,16 @@ pub fn kind_of(class: Option<(u8, u8)>, name: &str) -> Kind {
     }
 }
 
+/// Seconds from one look to the next. A mouse that sleeps says nothing, not even that it is there. So if one is `silent` that was not
+/// heard before, for so many looks in a row, the next comes sooner, but less so each time: it may just be switched off.
+pub fn pause(silent: u32) -> u64 {
+    const USUAL: u64 = 120;
+    match silent {
+        0 => USUAL,
+        n => (5 << (n - 1).min(5)).min(USUAL),
+    }
+}
+
 /// Which devices are to be told about, each once until it has been charged.
 #[derive(Default)]
 pub struct Watch(Vec<String>);
@@ -244,6 +254,10 @@ mod tests {
         assert_eq!(w.look([device("mouse", 9, false)].iter()).len(), 1);
         assert_eq!(w.look([].iter()).len(), 0);
         assert_eq!(w.look([device("mouse", 9, false)].iter()).len(), 0);
+    }
+    #[test]
+    fn a_silent_device_is_asked_again_soon_but_not_all_the_time() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 6, 90].map(pause), [120, 5, 10, 20, 40, 80, 120, 120]);
     }
     #[test]
     fn kinds_of_bluetooth_devices() {

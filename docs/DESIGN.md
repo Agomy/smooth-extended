@@ -159,6 +159,8 @@ pixel, every one to ten seconds, and not at all when the music is paused or the 
 The same light lies around the end with the clock while there are notifications nobody has looked at. It stands still, so it costs nothing.
 Windows does not say what was looked at, so `core/seen.rs` remembers it.
 
+A wireless mouse sleeps after a few seconds and then does not answer, as if it were not there. Its last level stays for half an hour, and one
+that was silent from the start is asked again as soon as somebody has touched something, or when the pointer comes to the bar (`gear::pause`).
 
 Every player that Windows knows is followed, not only the one Windows would control, so turning the deck of music cards shows the next one at once.
 Which card is in front is decided in `core/deck.rs`: the one that was picked, until it is silent and another begins to play, or else the choice of Windows.

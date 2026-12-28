@@ -107,8 +107,6 @@ const GIVE_BACK: u32 = 3;
 const CODE: Duration = Duration::from_secs(45);
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
-/// How often to ask the devices for their batteries.
-const GEAR: Duration = Duration::from_secs(120);
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -182,6 +180,8 @@ pub struct App {
     /// When the devices were asked last, and which are known to be low.
     gear_at: Option<Instant>,
     gear_low: smooth_core::gear::Watch,
+    /// For how many looks one of them has been silent.
+    gear_silent: u32,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -325,6 +325,7 @@ impl App {
             lists_in: 0,
             gear_at: None,
             gear_low: Default::default(),
+            gear_silent: 0,
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -593,8 +594,9 @@ impl App {
         let gear = widget == Some(Island::Gear) || self.lively() && self.st.cfg.bar.order.contains(&Island::Gear);
         if !gear {
             self.cancel(Tick::Gear);
+            self.gear_silent = 0;
         } else if !self.waiting(Tick::Gear) {
-            self.at(Tick::Gear, self.gear_at.map_or_else(Instant::now, |t| t + GEAR));
+            self.at(Tick::Gear, self.gear_at.map_or_else(Instant::now, |t| t + gear_pause(0)));
         }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
@@ -680,10 +682,12 @@ impl App {
                 self.lists_in = self.lists_in.checked_sub(1).unwrap_or(if self.game { 3 } else { 1 });
                 let _ = self.to.stats.send(ask);
             }
+            // As long as nobody touches anything, a mouse that sleeps goes on sleeping.
+            Tick::Gear if self.gear_silent > 0 && self.gear_at.is_some_and(|t| util::idle_seconds() as u64 >= t.elapsed().as_secs()) => self.at(Tick::Gear, Instant::now() + gear_pause(1)),
             Tick::Gear => {
                 self.gear_at = Some(Instant::now());
                 let _ = self.to.gear.send(());
-                self.after(Tick::Gear, GEAR.as_millis() as u64);
+                self.at(Tick::Gear, Instant::now() + gear_pause(0));
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -905,7 +909,10 @@ impl App {
                 }
             }
             // Whatever it was takes a moment to answer. Nobody asks if `demand` finds no use for it.
-            Ev::Devices if self.waiting(Tick::Gear) => self.after(Tick::Gear, 2000),
+            Ev::Devices if self.waiting(Tick::Gear) => {
+                self.gear_silent = 0;
+                self.after(Tick::Gear, 2000)
+            }
             Ev::Devices => {}
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
@@ -1065,9 +1072,13 @@ impl App {
                 }
             }
             Msg::Gear(v) => {
-                if st.gear != v {
-                    st.gear = v;
+                if st.gear != v.devices {
+                    st.gear = v.devices;
                     self.dirty |= topic::GEAR;
+                }
+                self.gear_silent = if v.silent { self.gear_silent + 1 } else { 0 };
+                if v.silent && self.waiting(Tick::Gear) {
+                    self.at(Tick::Gear, Instant::now() + gear_pause(self.gear_silent));
                 }
                 self.mind_gear();
             }
@@ -2113,6 +2124,12 @@ impl App {
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
+    /// The pointer is at the bar, so the mouse is awake: if it was silent, now it answers.
+    pub fn wake_gear(&mut self) {
+        if self.gear_silent > 0 && self.waiting(Tick::Gear) && self.gear_at.is_some_and(|t| t.elapsed() > gear_pause(1)) {
+            self.after(Tick::Gear, 0);
+        }
+    }
     /// Say which batteries are low, unless nobody wants to hear anything now. Then it is said later.
     fn mind_gear(&mut self) {
         if !self.st.cfg.gear.warn || self.quiet() {
@@ -2551,6 +2568,10 @@ impl App {
 /// instead of opening Smooth's bar and Start menu underneath it.
 fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: bool, front_is_shell_overlay: bool) -> bool {
     enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
+}
+
+fn gear_pause(silent: u32) -> Duration {
+    Duration::from_secs(smooth_core::gear::pause(silent))
 }
 
 /// Whether a bar rests because of a game. `there`: something in full screen covers its screen.
