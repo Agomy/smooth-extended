@@ -132,6 +132,12 @@ The disk panel lists programs by the counters that Windows keeps of all their re
 in 8 ms, and include the cache, pipes and the network. What of it reached a disk is in the same place, but only for administrators. The speed of a drive
 itself is exact, as it comes from its driver.
 
+The batteries of devices come from two places (`platform/gear.rs`). Windows knows those of Bluetooth devices. Logitech's receivers are asked directly in HID++,
+the language of their devices, of which `core/gear.rs` understands four ways to tell a level. Only questions are sent, never a setting, and each has a mark that keeps
+its answer apart from those to G HUB, which may run as well. A device that refuses is off and leaves at once; one that is silent may be asleep and
+keeps its last level for half an hour. All are asked every two minutes, when something is plugged in and when the panel opens, and not at all while the island is off.
+An empty slot of a receiver is only known by its silence, so a look takes about two seconds, nearly all of it waiting.
+
 The dashboard (`shell/dash.rs`) is a window like any other, not one that is always on top, and holds five surfaces with the same kind of page as a panel. It
 never takes the keyboard, comes forward when it is clicked, and has nothing but its background behind the bar. Its glass lies on the blurred
 desktop picture even if the bar shows what is behind it, because a video shining through would be hard to read over and work for the graphics card. While it can be seen, everything is
@@ -366,7 +372,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `crowd`, `crowd-spread`, `deck`, `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `dash` (with `screen=1920x1138`)…
+  `crowd`, `crowd-spread`, `deck`, `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`, `gear`, `dash` (with `screen=1920x1138`)…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.

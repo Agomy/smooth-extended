@@ -10,6 +10,7 @@ pub mod banners;
 pub mod clipboard;
 pub mod clock;
 pub mod files;
+pub mod gear;
 pub mod gpu;
 pub mod image;
 pub mod keys;

@@ -14,6 +14,11 @@ those who use Smooth: what they will notice, in plain words.
   it again at the next start.
 - The disk panel shows how fast each drive reads and writes, and which programs read and write the most. Windows tells only administrators what of that
   a drive had to do, so the numbers of programs include the cache and what they exchange with each other.
+- An island for the batteries of mice, headsets and other devices: a ring for each, and a number once one is below 20%. A click shows them all with
+  their levels; the eye there takes one off the bar. Smooth says once when a battery is low. It knows Bluetooth devices that tell
+  Windows their level, and Logitech's behind their own receivers, without G HUB. Some of those only tell their voltage: the level is then estimated and
+  marked with ≈. Turn it on under Settings → Bar → Islands → Devices. Older versions and the original do not know this island and would put
+  yours back in their first order, so turn it off before you go back to one.
 - For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
   of the game. It is off, so a game has the computer to itself as before.
 

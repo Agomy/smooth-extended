@@ -5,6 +5,7 @@ use crate::ui::*;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
+use smooth_core::gear::Kind as Gear;
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::parts;
 use smooth_core::usage::{seats, Plan, Window};
@@ -25,6 +26,9 @@ const LIST_HEAD: f32 = 34.0;
 const DISK: f32 = 98.0;
 const NOTE: f32 = 38.0;
 const TRANSPORT: f32 = 44.0;
+/// A device with a battery, and the switch below them.
+const DEVICE: f32 = 50.0;
+const WARN: f32 = 58.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -51,6 +55,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             }
             Island::Disk => (366.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * DISK + 52.0 + LIST_HEAD + TOP as f32 * ROW + NOTE).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
+            Island::Gear => (340.0, (PAD * 2.0 + 34.0 + if st.gear.is_empty() { 96.0 } else { st.gear.len() as f32 * DEVICE } + 10.0 + WARN).min(max)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -181,6 +186,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             access_note(ui, note);
         }
         Island::Ai => limits(ui, a),
+        Island::Gear => gear(ui, a),
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
@@ -209,6 +215,56 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         _ => {}
     }
+}
+
+/// The devices with a battery, and which of them are on the bar.
+fn gear(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    title(ui, &mut a, tr("Devices"), "");
+    a.cut_top(4.0);
+    let foot = a.cut_bottom(WARN);
+    a.cut_bottom(10.0);
+    if st.gear.is_empty() {
+        ui.empty(a, g::BATTERY[5], tr("No device with a battery"), tr("None that is on and says how full it is"));
+    }
+    let room = (a.h / DEVICE + 0.01) as usize;
+    for d in st.gear.iter().take(room) {
+        let mut r = a.cut_top(DEVICE);
+        battery_ring(ui, r.cut_left(36.0), d, 15.0);
+        r.cut_left(12.0);
+        let on = !st.cfg.gear.hidden.contains(&d.name);
+        let eye = r.cut_right(30.0).center(30.0, 30.0);
+        let name = d.name.clone();
+        let act = Act::Set(std::rc::Rc::new(move |c| if on { c.gear.hidden.push(name.clone()) } else { c.gear.hidden.retain(|n| *n != name) }));
+        let says = if on { tr("Hide from the bar") } else { tr("Show on the bar") };
+        let s = ui.icon_button(eye, if on { g::SHOW } else { g::HIDE }, says, act);
+        (s.tip, s.detail) = (Some(says.into()), d.name.clone());
+        r.cut_right(8.0);
+        // Then the line below says that it is charged.
+        if d.charge.percent.is_some() {
+            let v = level(d);
+            ui.right(&v, r.cut_right(ui.p.measure(&v, 14.0, 600) + 4.0), 14.0, 600, c.text);
+        }
+        let kind = match d.kind {
+            Gear::Mouse => tr("Mouse"),
+            Gear::Keyboard => tr("Keyboard"),
+            Gear::Headset => tr("Headset"),
+            Gear::Earbuds => tr("Earbuds"),
+            Gear::Gamepad => tr("Controller"),
+            Gear::Other => "",
+        };
+        let more = [kind, if d.bluetooth { "Bluetooth" } else { "" }, if d.charge.charging { tr("Charging") } else { "" }, if d.charge.guessed && !d.charge.charging { tr("estimated") } else { "" }];
+        let more: Vec<_> = more.into_iter().filter(|s| !s.is_empty()).collect();
+        ui.text(&d.name, rect(r.x, r.cy() - 19.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(&more.join(" · "), rect(r.x, r.cy() + 1.0, r.w, 17.0), 12.0, 400, c.dim);
+    }
+    ui.card(foot);
+    let label = tr("Tell me when a battery is low");
+    let w = foot.w - 14.0 * 2.0 - 52.0;
+    ui.text(label, rect(foot.x + 14.0, foot.y + 10.0, w, 20.0), 13.0, 400, c.text);
+    let below = tr("Once, below {}").replace("{}", &smooth_core::i18n::percent(smooth_core::gear::LOW));
+    ui.text(&below, rect(foot.x + 14.0, foot.y + 30.0, w, 17.0), 12.0, 400, c.dim);
+    ui.toggle(foot, 14.0, 16.0, st.cfg.gear.warn, label, Act::Set(std::rc::Rc::new(|c| c.gear.warn ^= true)));
 }
 
 pub fn disk_name(d: &Disk) -> String {

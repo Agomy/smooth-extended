@@ -297,6 +297,8 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    /// The devices with a battery.
+    Gear,
 }
 
 /// What is known about new versions.
@@ -444,6 +446,8 @@ pub struct State {
     pub lists: HashMap<os::stats::Top, List>,
     /// The last minutes, while the dashboard is open.
     pub past: VecDeque<Moment>,
+    /// The devices with a battery that are there.
+    pub gear: Vec<smooth_core::gear::Device>,
     /// The name of the processor, once somebody has asked for it.
     pub processor: String,
 
@@ -541,6 +545,7 @@ impl State {
             traffic: Default::default(),
             lists: Default::default(),
             past: Default::default(),
+            gear: vec![],
             processor: String::new(),
             notes: vec![],
             notes_denied: false,

@@ -61,6 +61,10 @@ pub mod g {
     pub const HEADPHONES: char = '\u{E7F6}';
     pub const SPEAKER: char = '\u{E7F5}';
     pub const KEYBOARD: char = '\u{E765}';
+    pub const MOUSE: char = '\u{E962}';
+    pub const EARBUDS: char = '\u{F4C0}';
+    pub const GAMEPAD: char = '\u{E7FC}';
+    pub const SHOW: char = '\u{E7B3}';
     pub const PERSON: char = '\u{E77B}';
     pub const BRUSH: char = '\u{E771}';
     pub const APPS: char = '\u{E71D}';

@@ -20,7 +20,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -170,6 +170,25 @@ mod tests {
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
         assert!(width > 42.0 && width <= ctx.w * 0.2);
+    }
+
+    #[test]
+    fn devices_only_take_space_while_one_is_there_and_wanted() {
+        use smooth_core::gear::{Charge, Device};
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let without = islands(&st, &sh, &mut ctx, None);
+        st.cfg.bar.order.insert(0, Island::Gear);
+        assert_eq!(islands(&st, &sh, &mut ctx, None), without);
+        let level = |p| Charge { percent: Some(p), ..Default::default() };
+        st.gear = vec![Device { name: "Mouse".into(), charge: level(68), ..Default::default() }];
+        let w = bar::size(&st, &sh, ctx, Island::Gear).0;
+        assert_eq!(w, bar::H, "a circle");
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|i| i.0 == Island::Gear));
+        st.gear[0].charge = level(12);
+        assert!(bar::size(&st, &sh, ctx, Island::Gear).0 > w, "now it says how much is left");
+        st.cfg.gear.hidden = vec!["Mouse".into()];
+        assert_eq!(islands(&st, &sh, &mut ctx, None), without);
     }
 
     #[test]

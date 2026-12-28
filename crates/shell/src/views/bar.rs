@@ -8,6 +8,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
+use smooth_core::gear::{self, Device};
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::tasks::{pile, Task};
 use smooth_core::{rect, Rect};
@@ -79,6 +80,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
+            Island::Gear => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             _ => None,
         };
@@ -103,6 +105,7 @@ fn detail(st: &State, i: Island) -> String {
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
             what + &all.join(", ")
         }
+        Island::Gear => gear::shown(&st.gear, &st.cfg.gear.hidden).map(|d| format!("{} {}", d.name, level(d))).collect::<Vec<_>>().join(", "),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
         _ => String::new(),
     }
@@ -121,6 +124,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::Gear => Act::Open(What::Widget(Island::Gear)),
                     },
                 )
             }
@@ -138,6 +142,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Gpu => w("Graphics card"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
+        Island::Gear => w("Devices"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
@@ -191,6 +196,42 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
         ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
         ui.p.icon(glyph, r, 10.0, c.dim);
     });
+}
+
+/// How full a battery is, in words.
+pub fn level(d: &Device) -> String {
+    match d.charge.percent {
+        Some(p) if d.charge.guessed => format!("≈ {}", smooth_core::i18n::percent(p)),
+        Some(p) => smooth_core::i18n::percent(p),
+        None => tr("Charging").into(),
+    }
+}
+/// A device in a ring that shows how full its battery is.
+pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
+    let c = ui.c;
+    let k = radius / 11.0;
+    let glyph = match d.kind {
+        gear::Kind::Mouse => g::MOUSE,
+        gear::Kind::Keyboard => g::KEYBOARD,
+        gear::Kind::Headset => g::HEADPHONES,
+        gear::Kind::Earbuds => g::EARBUDS,
+        gear::Kind::Gamepad => g::GAMEPAD,
+        gear::Kind::Other => g::BATTERY[5],
+    };
+    let b = d.charge;
+    let col = match b.percent {
+        _ if b.charging => c.good,
+        Some(p) if p < gear::EMPTY => c.bad,
+        Some(p) if p < gear::LOW => c.warn,
+        _ => c.accent,
+    };
+    ui.p.ring(r.cx(), r.cy(), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
+    ui.p.icon(glyph, r, 11.0 * k, c.text);
+    if b.charging {
+        let (x, y) = (r.cx() + 8.0 * k, r.cy() + 8.0 * k);
+        ui.p.circle(x, y, 5.0 * k, c.good);
+        ui.p.icon(g::BOLT, rect(x, y, 0.0, 0.0).inset(-5.0 * k, -5.0 * k), 7.0 * k, Color::BLACK);
+    }
 }
 
 pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
@@ -271,6 +312,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Gear => {
+            // One small ring each. A number only once there is something to be done.
+            for (n, d) in gear::shown(&st.gear, &st.cfg.gear.hidden).enumerate() {
+                f.gap(if n > 0 { 9.0 } else { (f.h - 24.0) / 2.0 });
+                f.add(24.0, |ui, r| battery_ring(ui, r, d, 11.0));
+                if d.charge.low() {
+                    f.gap(6.0);
+                    f.sized(&level(d), if d.charge.guessed { "≈ 18%" } else { "18%" }, 13.0, 600, c.text);
+                }
+            }
+            f.gap(if f.x > 0.0 { (f.h - 24.0) / 2.0 } else { 0.0 });
+            return;
+        }
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {

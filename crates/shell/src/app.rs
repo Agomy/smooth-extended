@@ -41,6 +41,8 @@ pub enum Tick {
     /// The light around the pill goes on with the song.
     Song,
     Stats,
+    /// How full are the batteries of the devices?
+    Gear,
     /// Something the pill shows has run out.
     Pill,
     Windows,
@@ -105,6 +107,8 @@ const GIVE_BACK: u32 = 3;
 const CODE: Duration = Duration::from_secs(45);
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
+/// How often to ask the devices for their batteries.
+const GEAR: Duration = Duration::from_secs(120);
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -136,6 +140,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<StatsAsk>,
+    pub gear: Sender<()>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -173,6 +178,9 @@ pub struct App {
     pub dash_below: bool,
     /// In how many looks the lists of programs for the dashboard are due.
     lists_in: u8,
+    /// When the devices were asked last, and which are known to be low.
+    gear_at: Option<Instant>,
+    gear_low: smooth_core::gear::Watch,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -296,6 +304,7 @@ impl App {
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
+            gear: os::gear::start(link.post(Msg::Gear)),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
         };
@@ -312,6 +321,8 @@ impl App {
             dash: None,
             dash_below: false,
             lists_in: 0,
+            gear_at: None,
+            gear_low: Default::default(),
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -573,6 +584,12 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        let gear = widget == Some(Island::Gear) || self.lively() && self.st.cfg.bar.order.contains(&Island::Gear);
+        if !gear {
+            self.cancel(Tick::Gear);
+        } else if !self.waiting(Tick::Gear) {
+            self.at(Tick::Gear, self.gear_at.map_or_else(Instant::now, |t| t + GEAR));
+        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -656,6 +673,11 @@ impl App {
                 // They are most of the work, so a game is spared some of it.
                 self.lists_in = self.lists_in.checked_sub(1).unwrap_or(if self.game { 3 } else { 1 });
                 let _ = self.to.stats.send(ask);
+            }
+            Tick::Gear => {
+                self.gear_at = Some(Instant::now());
+                let _ = self.to.gear.send(());
+                self.after(Tick::Gear, GEAR.as_millis() as u64);
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -876,6 +898,9 @@ impl App {
                     self.refresh_power();
                 }
             }
+            // Whatever it was takes a moment to answer. Nobody asks if `demand` finds no use for it.
+            Ev::Devices if self.waiting(Tick::Gear) => self.after(Tick::Gear, 2000),
+            Ev::Devices => {}
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
@@ -1032,6 +1057,13 @@ impl App {
                         self.instead_of_bubble();
                     }
                 }
+            }
+            Msg::Gear(v) => {
+                if st.gear != v {
+                    st.gear = v;
+                    self.dirty |= topic::GEAR;
+                }
+                self.mind_gear();
             }
             Msg::Net(n) => {
                 if st.net != n {
@@ -1877,6 +1909,7 @@ impl App {
             }
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Widget(Island::Gear) => self.later(Tick::Gear, 0),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
@@ -2042,6 +2075,22 @@ impl App {
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
+    }
+    /// Say which batteries are low, unless nobody wants to hear anything now. Then it is said later.
+    fn mind_gear(&mut self) {
+        if !self.st.cfg.gear.warn || self.quiet() {
+            return;
+        }
+        let low = self.gear_low.look(self.st.gear.iter());
+        if low.is_empty() {
+            return;
+        }
+        let all = |f: fn(&smooth_core::gear::Device) -> String| low.iter().map(|d| f(d)).collect::<Vec<_>>().join(", ");
+        let (names, levels) = (all(|d| d.name.clone()), all(crate::views::bar::level));
+        self.say(&names, &tr("Battery low: {}").replace("{}", &levels));
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::Gear;
+        }
     }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
     fn tray_in_panel(&self) -> bool {

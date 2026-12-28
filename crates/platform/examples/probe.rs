@@ -93,6 +93,15 @@ fn main() {
                     println!("{:#?} in {:?}", s.tops(3, &[by]), t.elapsed());
                 }
             }
+            "gear" => {
+                let mut w = gear::Watch::default();
+                for _ in 0..3 {
+                    let t = Instant::now();
+                    println!("{:#?} in {:?}", w.look(), t.elapsed());
+                    wait(1000);
+                }
+                println!("{:?}", net::paired());
+            }
             "clip" => println!(
                 "{}",
                 match clipboard::read(0) {

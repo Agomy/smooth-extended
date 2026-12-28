@@ -27,6 +27,8 @@ pub struct Bluetooth {
     pub name: String,
     pub connected: bool,
     pub battery: Option<u8>,
+    /// What it says it is: the major class and the minor one. Those with low energy say nothing.
+    pub class: Option<(u8, u8)>,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
@@ -284,17 +286,19 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
 }
 
-fn paired() -> Vec<Bluetooth> {
+pub fn paired() -> Vec<Bluetooth> {
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
+    const CLASS: [&HSTRING; 2] = [h!("System.Devices.Aep.Bluetooth.Cod.Major"), h!("System.Devices.Aep.Bluetooth.Cod.Minor")];
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
     let ask = |selector: Result<HSTRING>| -> Result<Vec<Bluetooth>> {
-        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone()].into();
+        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone(), CLASS[0].clone(), CLASS[1].clone()].into();
         let all = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector?, &props)?.join()?;
         Ok(all
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                let part = |k| Some(d.Properties().ok()?.Lookup(k).ok()?.cast::<windows::Foundation::IReference<u16>>().ok()?.Value().ok()? as u8);
+                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None, class: part(CLASS[0]).zip(part(CLASS[1])) })
             })
             .collect())
     };

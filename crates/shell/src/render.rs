@@ -10,6 +10,7 @@ use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
+use smooth_core::gear::{Charge, Device, Kind as Gear};
 use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
 use smooth_core::release::{Note, Release, Version};
@@ -208,6 +209,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 "tray-quick" => What::Quick(Quick::Main),
                 _ => What::Quick(Quick::Tray),
             }
+        }
+        // Every state a battery can be in.
+        "gear" => {
+            let charge = |percent, charging| Charge { percent, charging, guessed: false };
+            let dev = |name: &str, kind, charge| Device { name: name.into(), kind, charge, bluetooth: false };
+            st.gear.push(dev("G915", Gear::Keyboard, charge(Some(16), false)));
+            st.gear.push(dev("Controller", Gear::Gamepad, charge(Some(7), false)));
+            st.gear.push(dev("MX Master 3S", Gear::Mouse, charge(Some(45), true)));
+            st.gear.push(dev("PRO X", Gear::Headset, Charge { guessed: true, ..charge(None, true) }));
+            st.cfg.bar.order = vec![Island::Memory, Island::Gear, Island::Pill, Island::Apps, Island::Status];
+            return Some(vec![]);
         }
         "wifi" | "wifi-refreshing" => {
             st.net.scanning = name == "wifi-refreshing";
@@ -640,7 +652,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery, class: None };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -675,6 +687,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         gpu: Some(os::gpu::Gpu { name: "Radeon RX 7900 XTX".into(), load: 0.37, mem_used: 13 * GB, mem_total: 24 * GB, temp: Some(64.0), fan: Some(1540), power: Some(0.58) }),
         clock: Some(4.09),
     };
+    let charge = |p, guessed| Charge { percent: Some(p), charging: false, guessed };
+    st.gear = vec![
+        Device { name: "G502 X PLUS".into(), kind: Gear::Mouse, charge: charge(68, false), bluetooth: false },
+        Device { name: "G733".into(), kind: Gear::Headset, charge: charge(76, true), bluetooth: false },
+        Device { name: "Ear (2)".into(), kind: Gear::Earbuds, charge: charge(70, false), bluetooth: true },
+    ];
+    st.cfg.gear.hidden = vec!["Ear (2)".into()];
     st.processor = "AMD Ryzen 9 5950X".into();
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.25).cos()).collect();
