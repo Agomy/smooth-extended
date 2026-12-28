@@ -57,10 +57,18 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let h = if i == Island::Pill { pill_height(st) } else { height(st) };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
+}
+/// How high all but the pill are. In one piece they are all alike.
+pub fn height(st: &State) -> f32 {
+    if st.cfg.bar.joined() {
+        PILL_H
+    } else {
+        H
+    }
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
@@ -73,7 +81,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
+        // In one piece with others it lights up from line to line. The glass cuts off what is outside of its own shape.
+        let s = ui.spot(a, &whole.0, if st.cfg.bar.joined() { 0.0 } else { a.h / 2.0 }, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -85,7 +94,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    let x = if ctx.first == Some(i) { crate::layout::END } else { 0.0 };
+    island(&mut Flow { ui: Some(ui), sh, c, x, h }, st, ctx, i);
 }
 
 /// What an island says, in words.
@@ -307,6 +317,10 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
+    // Round ends need room that straight ones do not.
+    let joined = st.cfg.bar.joined();
+    let full = !st.cfg.bar.compact;
+    let beside = |f: &Flow, w: f32| if joined { 8.0 } else { (f.h - w) / 2.0 };
     match i {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
@@ -315,18 +329,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Gear => {
             // One small ring each. A number only once there is something to be done.
             for (n, d) in gear::shown(&st.gear, &st.cfg.gear.hidden).enumerate() {
-                f.gap(if n > 0 { 9.0 } else { (f.h - 24.0) / 2.0 });
+                f.gap(if n > 0 { 9.0 } else { beside(f, 24.0) });
                 f.add(24.0, |ui, r| battery_ring(ui, r, d, 11.0));
                 if d.charge.low() {
                     f.gap(6.0);
                     f.sized(&level(d), if d.charge.guessed { "≈ 18%" } else { "18%" }, 13.0, 600, c.text);
                 }
             }
-            f.gap(if f.x > 0.0 { (f.h - 24.0) / 2.0 } else { 0.0 });
+            f.gap(if f.x > 0.0 { beside(f, 24.0) } else { 0.0 });
             return;
         }
         Island::Status => {
-            f.gap(6.0);
+            let edge = if joined { 1.0 } else { 6.0 };
+            f.gap(edge);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 // The clickable area goes under what is drawn, so reserve it first.
@@ -335,7 +350,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(9.0);
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 16.0, act);
+                    let s = ui.spot(r, label, if joined { 11.0 } else { 16.0 }, act);
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
                 }
@@ -373,12 +388,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
-            f.gap(6.0);
+            f.gap(edge);
             return;
         }
         _ => {}
     }
-    f.gap(10.0);
+    let pad = if joined { 8.0 } else { 10.0 };
+    f.gap(pad);
     match i {
         Island::Memory => {
             let s = &st.stats;
@@ -386,22 +402,26 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             gauge(f, v, g::MEMORY);
             f.gap(8.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(6.0);
-            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            if full {
+                f.gap(6.0);
+                f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            }
         }
         Island::Cpu | Island::Gpu => {
             let (glyph, v, past) = if i == Island::Cpu { (g::CPU, st.stats.cpu, &st.cpu) } else { (g::GPU, st.stats.gpu.as_ref().map_or(0.0, |g| g.load), &st.gpu) };
             f.icon(glyph, 15.0, c.dim);
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = past.iter().copied().collect();
-                while h.len() < 30 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
-            });
+            if full {
+                f.gap(8.0);
+                f.add(52.0, |ui, r| {
+                    let mut h: Vec<f32> = past.iter().copied().collect();
+                    while h.len() < 30 {
+                        h.insert(0, 0.0);
+                    }
+                    ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+                });
+            }
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
@@ -411,8 +431,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
                     f.text(&bytes(d.free), 13.0, 600, c.text);
-                    f.gap(5.0);
-                    f.text(tr("free"), 12.5, 400, c.dim);
+                    if full {
+                        f.gap(5.0);
+                        f.text(tr("free"), 12.5, 400, c.dim);
+                    }
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
@@ -434,14 +456,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let cfg = &st.cfg.ai;
             if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
-                f.x = (f.h - 24.0) / 2.0;
+                f.x += beside(f, 24.0) - pad;
                 f.add(24.0, |ui, r| {
                     for (i, (_, w)) in on_bar(st).take(3).enumerate() {
                         let v = w.used / 100.0;
                         ui.p.ring(r.cx(), r.cy(), 10.6 - 3.7 * i as f32, 2.3, cfg.shown(v), if v > 0.8 { load_color(&c, v) } else { c.dim }, load_track(&c, v));
                     }
                 });
-                f.x += (f.h - 24.0) / 2.0;
+                f.x += beside(f, 24.0);
                 return;
             }
             for (p, w) in on_bar(st) {
@@ -468,8 +490,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
             f.text(&today.to_string(), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("today"), 12.5, 400, c.dim);
+            if full {
+                f.gap(5.0);
+                f.text(tr("today"), 12.5, 400, c.dim);
+            }
             f.gap(9.0);
             for i in (0..7).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
@@ -486,7 +510,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
         }
         Island::Wallpaper => {
-            f.x = 5.0;
+            f.x += 5.0 - pad;
             f.add(74.0, |ui, r| {
                 let r = r.inset(0.0, 5.0);
                 match &st.wallpaper {
@@ -499,7 +523,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
-    f.gap(14.0);
+    f.gap(if joined { 9.0 } else { 14.0 });
 }
 
 /// Seconds since 1970 in UTC; the state keeps local time.

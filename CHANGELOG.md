@@ -19,6 +19,10 @@ those who use Smooth: what they will notice, in plain words.
   Windows their level, and Logitech's behind their own receivers, without G HUB. Some of those only tell their voltage: the level is then estimated and
   marked with ≈. Turn it on under Settings → Bar → Islands → Devices. Older versions and the original do not know this island and would put
   yours back in their first order, so turn it off before you go back to one.
+- The bar has a second shape, for those with many islands: “Joined” puts them on one piece of glass that is round only at its ends, with thin lines
+  between them. That takes a little less room. Panels then open beside the bar instead of growing out of it, and the progress of a song is
+  light along the upper and lower edge. Independent of that, “Compact” leaves out the curves and further words next to the numbers. Both are under
+  Settings → Bar → Islands, and pills stay as they are unless you change it.
 - For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
   of the game. It is off, so a game has the computer to itself as before.
 

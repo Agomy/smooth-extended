@@ -50,6 +50,11 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+When the bar is *joined*, one larger `Glass` without content, the plate, lies behind the row. The islands stay what they are, with their own content,
+clicks and springs, but turn *bare*: their backdrop, tint, rim and shadow fade out and a thin seam appears. An island gets its glass back while it is
+dragged out of the row, while the pill is taller than the row for a notification, and when the pill comes out alone. Panels always float then,
+because an island that grew would tear the row apart. The plate and the islands ride on carriers that all move alike, so it leaves as one piece.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

@@ -6,7 +6,7 @@ use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Form, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -96,6 +96,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.bar.order = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
             for name in ["Mail", "Photos", "Music", "Chess", "Radio", "Books", "Maps"] {
                 st.tasks.insert(5, Task { id: name.into(), windows: vec![], pinned: false });
+            }
+            return Some(vec![]);
+        }
+        // A bar with many islands, in the forms it can take: `wide-joined-compact`, `wide-joined-toast`.
+        n if n.starts_with("wide") => {
+            st.cfg.bar.order = vec![Island::Gear, Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
+            st.cfg.bar.compact = n.contains("compact");
+            st.cfg.bar.form = if n.contains("joined") { Form::Joined } else { Form::Pills };
+            if n.contains("toast") {
+                st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            } else {
+                st.code = None;
             }
             return Some(vec![]);
         }
@@ -350,7 +362,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
             }
             _ => {}
         }
-        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None };
         let whole = list.is_empty();
         let parts: Vec<(What, Rect)> = if whole {
             layout::islands(&st, sh, &mut ctx, None).into_iter().map(|(i, r)| (What::Island(i), r)).collect()
@@ -453,7 +465,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
         if let Some((share, c)) = out.glow {
-            p.glow(rect(0.0, 0.0, r.w, r.h), views::radius(w, r.h), share, c);
+            p.glow(rect(0.0, 0.0, r.w, r.h), (!st.cfg.bar.joined()).then_some(views::radius(w, r.h)), share, c);
         }
         for s in &out.sprites {
             draw_sprite(p, &st.pal, &s.draw, s.r);
@@ -495,7 +507,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
 fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<u8>)> {
     use smooth_core::dash;
     let scale = dash::zoom(1.14, 1.0, w, h);
-    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale };
+    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale, first: None };
     let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
         p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
         for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h)) {
@@ -508,7 +520,7 @@ fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<
 /// `spread`: the bar with all apps out.
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, spread: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
-    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None };
     let (w, h) = match list.first() {
         None => (1920.0, 130.0),
         Some(x) => {
@@ -528,10 +540,18 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, spread: bool) -> 
                 if spread {
                     all = layout::spread(st, sh, &mut ctx, &all);
                 }
-                for (i, r) in all {
+                let plate = layout::plate(st, &all).map(|r| r.offset(0.0, h - ctx.h));
+                if let Some(r) = plate {
+                    glass(p, st, r, r.h / 2.0);
+                }
+                for (n, (i, r)) in all.into_iter().enumerate() {
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
+                    match plate.filter(|p| r.h <= p.h && r.x < p.right()) {
+                        Some(_) if n > 0 => p.fill(rect(r.x, r.y, 1.0, r.h), 0.0, st.pal.line),
+                        Some(_) => {}
+                        None => glass(p, st, r, views::radius(&what, r.h)),
+                    }
                     view(p, st, ctx, &what, r);
                 }
             }

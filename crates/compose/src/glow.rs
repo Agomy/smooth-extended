@@ -34,8 +34,9 @@ pub fn colors(c: Color) -> [Color; 3] {
     [c.alpha(c.a * 0.75), c, c.alpha(0.0)]
 }
 
-/// The form of the light in white, for any size of glass.
-pub fn form(gfx: &Rc<Gfx>, scale: f32) -> Result<CompositionNineGridBrush> {
+/// The form of the light in white, for any size of glass. `straight`: only along the upper and the lower edge, as glass between other glass
+/// has no ends of its own.
+pub fn form(gfx: &Rc<Gfx>, scale: f32, straight: bool) -> Result<CompositionNineGridBrush> {
     let inset = ((REACH + CORNER) * scale).round();
     let (n, edge) = (inset as u32 * 2 + 2, REACH * scale);
     let half = n as f32 / 2.0;
@@ -44,7 +45,7 @@ pub fn form(gfx: &Rc<Gfx>, scale: f32) -> Result<CompositionNineGridBrush> {
     for y in 0..n {
         for x in 0..n {
             let (qx, qy) = ((x as f32 + 0.5 - half).abs() - half + edge + corner, (y as f32 + 0.5 - half).abs() - half + edge + corner);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
+            let d = if straight { qy - corner } else { qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner };
             px.extend_from_slice(&[(light(d / scale) * 255.0).round() as u8; 4]);
         }
     }
@@ -67,8 +68,8 @@ pub struct Glow {
 }
 
 impl Glow {
-    /// `glass`: the numbers of the shape it follows.
-    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, glass: &CompositionPropertySet, scale: f32, col: Color) -> Result<Glow> {
+    /// `glass`: the numbers of the shape it follows. `straight` goes with such a form.
+    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, straight: bool, glass: &CompositionPropertySet, scale: f32, col: Color) -> Result<Glow> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
         props.InsertScalar(h!("share"), 0.0)?;
@@ -83,6 +84,9 @@ impl Glow {
         visual.SetOpacity(0.0)?;
         visual.StartAnimation(h!("Offset"), &expr(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r}, 0)"))?)?;
         visual.StartAnimation(h!("Size"), &expr(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0))?)?;
+        if straight {
+            visual.SetClip(&c.CreateInsetClipWithInsets(r, 0.0, r, 0.0)?)?;
+        }
         let line = c.CreateLinearGradientBrush()?;
         line.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         line.SetEndPoint(Vector2 { X: 1.0, Y: 0.0 })?;

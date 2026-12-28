@@ -188,10 +188,24 @@ pub struct Look {
     pub progress: bool,
 }
 
+/// What the bar looks like as a whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Form {
+    /// Every island is a piece of glass of its own.
+    #[default]
+    Pills,
+    /// One piece of glass for all, round only at its ends.
+    Joined,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    pub form: Form,
+    /// Numbers alone, without curves and further words.
+    pub compact: bool,
     pub order: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
@@ -227,6 +241,16 @@ impl Bar {
                 self.order.insert(at, Island::Tray);
             }
         }
+    }
+}
+
+impl Bar {
+    pub fn joined(&self) -> bool {
+        self.form == Form::Joined
+    }
+    /// Panels open beside the bar. An island cannot grow out of a row that is one piece.
+    pub fn floats(&self) -> bool {
+        self.floating_panels || self.joined()
     }
 }
 
@@ -375,6 +399,8 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            form: Form::Pills,
+            compact: false,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,

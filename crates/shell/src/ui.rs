@@ -206,6 +206,8 @@ pub struct Ctx {
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// The island at the left end, when the row is one piece: what is on it stands clear of the round corner.
+    pub first: Option<smooth_core::config::Island>,
 }
 
 #[derive(Clone, Copy, PartialEq)]

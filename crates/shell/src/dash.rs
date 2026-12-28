@@ -65,7 +65,7 @@ impl Dash {
                 gfx: gfx.clone(),
                 _target: target,
                 root,
-                ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: h / scale },
+                ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: h / scale, first: None },
                 style: GlassStyle::new(gfx, Backdrop::Solid, scale, overlay::shadow(st))?,
                 wall: None,
                 back: None,

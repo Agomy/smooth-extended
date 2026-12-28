@@ -927,7 +927,7 @@ impl Surface {
         self.glass.move_to(self.shape(cx, r), spring)
     }
     /// Put the light along the edge where the page wants it.
-    fn light(&self, cx: &Cx) -> Result<()> {
+    pub fn light(&self, cx: &Cx) -> Result<()> {
         self.glass.glow(self.page.out.glow, cx.motion.follow(), cx.motion.content_in())
     }
     /// The song went on. Nothing has to be painted for that.

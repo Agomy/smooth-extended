@@ -263,21 +263,31 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
     }
-    /// The light of `glow::Glow` around `a`, for pictures.
-    pub fn glow(&self, a: Rect, radius: f32, share: f32, col: Color) {
+    /// The light of `glow::Glow` around `a`, for pictures; without a radius only along its upper and lower edge.
+    pub fn glow(&mut self, a: Rect, radius: Option<f32>, share: f32, col: Color) {
         use crate::glow::{colors, head, light, REACH};
         const STEP: f32 = 0.5;
         let (from, to) = head(share, a.w);
         let all = a.w + 2.0 * REACH;
+        let wide = match radius {
+            Some(_) => a,
+            None => {
+                self.clip(a.inset(0.0, -REACH));
+                a.inset(-2.0 * REACH, 0.0)
+            }
+        };
         for i in -18..26 {
             let d = i as f32 * STEP;
             let [c0, c1, c2] = colors(col).map(|c| c.alpha(c.a * light(d + STEP / 2.0)));
             let stops = [(0.0, c0), (((from + REACH) / all).max(0.0), c1), (((to + REACH) / all).min(1.0), c2)];
-            let o = a.inset(-d - STEP / 2.0, -d - STEP / 2.0);
-            let q = (radius + d + STEP / 2.0).max(0.0);
+            let o = wide.inset(-d - STEP / 2.0, -d - STEP / 2.0);
+            let q = radius.map_or(0.0, |r| (r + d + STEP / 2.0).max(0.0));
             if let Some(b) = self.gradient(&stops, (a.x - REACH, a.y), (a.right() + REACH, a.y)) {
                 unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(o), radiusX: q, radiusY: q }, &b, STEP, None) }
             }
+        }
+        if radius.is_none() {
+            self.unclip();
         }
     }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {

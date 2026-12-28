@@ -42,7 +42,8 @@ pub struct GlassStyle {
     pub backdrop: Backdrop,
     pub shadow: CompositionNineGridBrush,
     pub shadow_reach: f32,
-    glow: CompositionNineGridBrush,
+    /// Around a piece, and along one between others.
+    glow: [CompositionNineGridBrush; 2],
     scale: f32,
 }
 
@@ -58,7 +59,7 @@ impl GlassStyle {
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, glow: glow::form(gfx, scale)?, scale })
+        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach, glow: [glow::form(gfx, scale, false)?, glow::form(gfx, scale, true)?], scale })
     }
 }
 
@@ -111,7 +112,13 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
     /// Light along the edge, once it was wanted, and what it is made with.
     glow: RefCell<Option<Glow>>,
-    form: RefCell<Option<(CompositionNineGridBrush, f32)>>,
+    form: RefCell<Option<([CompositionNineGridBrush; 2], f32)>>,
+    /// Only its content shows, as it lies on other glass.
+    bare: Cell<bool>,
+    /// The line towards the piece before it, and its colour.
+    seam: RefCell<Option<(SpriteVisual, Option<Color>)>>,
+    /// The sides, left and right, on which the content ends straight.
+    open: Cell<(bool, bool)>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -120,7 +127,7 @@ impl Glass {
     pub fn new(gfx: &Rc<Gfx>, overlay: (f32, f32)) -> Result<Glass> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in NAMES.iter().chain(&[h!("ax"), h!("ay")]) {
+        for n in NAMES.iter().chain(&[h!("ax"), h!("ay"), h!("ol"), h!("or")]) {
             props.InsertScalar(n, 0.0)?;
         }
         let expr = |e: &HSTRING| -> Result<ExpressionAnimation> {
@@ -128,15 +135,14 @@ impl Glass {
             x.SetReferenceParameter(h!("g"), &props)?;
             Ok(x)
         };
-        const POS: &str = "Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)";
-        let pos2 = expr(&HSTRING::from(POS))?;
         let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?;
         let size = expr(h!("Vector2(g.w, g.h)"))?;
         let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
 
         let geo = c.CreateRoundedRectangleGeometry()?;
-        geo.StartAnimation(h!("Offset"), &pos2)?;
-        geo.StartAnimation(h!("Size"), &size)?;
+        // On an open side the corners lie beyond the glass.
+        geo.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax - g.r * g.ol, g.py - g.h * g.ay)"))?)?;
+        geo.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w + g.r * (g.ol + g.or), g.h)"))?)?;
         geo.StartAnimation(h!("CornerRadius"), &radius)?;
 
         let root = c.CreateContainerVisual()?;
@@ -189,6 +195,9 @@ impl Glass {
             frost: RefCell::new(None),
             glow: RefCell::new(None),
             form: RefCell::new(None),
+            bare: Cell::new(false),
+            seam: RefCell::new(None),
+            open: Cell::new((false, false)),
         })
     }
 
@@ -272,6 +281,62 @@ impl Glass {
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
+    /// Leave everything but the content to a larger piece of glass underneath, or take it back. Says whether that is new.
+    pub fn bare(&self, on: bool, time: Duration) -> Result<bool> {
+        if self.bare.replace(on) == on {
+            return Ok(false);
+        }
+        // Its light takes another form; it is made anew when it is wanted next.
+        if let Some(g) = self.glow.take() {
+            self.root.Children()?.Remove(&g.visual)?;
+        }
+        for v in [&self.shadow, &self.backdrop, &self.tint] {
+            fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO)?;
+        }
+        fade(&self.rim, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO)?;
+        Ok(true)
+    }
+    /// Cut the content straight on the left or on the right, where another piece follows without a gap.
+    pub fn open(&self, left: bool, right: bool) -> Result<()> {
+        if self.open.replace((left, right)) == (left, right) {
+            return Ok(());
+        }
+        self.props.InsertScalar(h!("ol"), left as u8 as f32)?;
+        self.props.InsertScalar(h!("or"), right as u8 as f32)?;
+        if !left && !right {
+            return self.content.SetClip(None);
+        }
+        // What is wider than the glass for a moment must not reach over the neighbours.
+        let geo = self.gfx.compositor.CreateRectangleGeometry()?;
+        geo.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w * g.ax, g.py - g.h * g.ay)"))?)?;
+        geo.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+        self.content.SetClip(&self.gfx.compositor.CreateGeometricClipWithGeometry(&geo)?)
+    }
+    pub fn is_bare(&self) -> bool {
+        self.bare.get()
+    }
+    /// A line of `width` pixels at the left edge, in this colour.
+    pub fn seam(&self, col: Option<Color>, width: f32, time: Duration) -> Result<()> {
+        let mut slot = self.seam.borrow_mut();
+        if slot.as_ref().map_or(col.is_none(), |s| s.1 == col) {
+            return Ok(());
+        }
+        if slot.is_none() {
+            let v = self.gfx.compositor.CreateSpriteVisual()?;
+            v.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+            v.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2({width}, g.h)")))?)?;
+            v.SetOpacity(0.0)?;
+            self.root.Children()?.InsertBelow(&v, &self.above)?;
+            *slot = Some((v, None));
+        }
+        let (v, was) = slot.as_mut().unwrap();
+        *was = col;
+        if let Some(c) = col {
+            v.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(c))?)?;
+        }
+        fade(v, None, if col.is_some() { 1.0 } else { 0.0 }, time, Duration::ZERO)
+    }
+
     /// Light along the edge, filled from the left up to a share of the width; `None` puts it out.
     pub fn glow(&self, want: Option<(f32, Color)>, spring: Option<Spring>, time: Duration) -> Result<()> {
         let mut slot = self.glow.borrow_mut();
@@ -279,7 +344,7 @@ impl Glass {
         if slot.is_none() {
             let form = self.form.borrow();
             let Some((form, scale)) = form.as_ref() else { return Ok(()) };
-            let g = Glow::new(&self.gfx, form, &self.props, *scale, col)?;
+            let g = Glow::new(&self.gfx, &form[self.bare.get() as usize], self.bare.get(), &self.props, *scale, col)?;
             self.root.Children()?.InsertAbove(&g.visual, &self.rim)?;
             *slot = Some(g);
         }
