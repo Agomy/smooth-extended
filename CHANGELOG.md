@@ -5,8 +5,8 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.1+1
 
-Smooth Extended on top of the original's 0.7.1. Everything new in 0.7.0 and 0.7.1 is in it, and both are listed below: a bar that can stand
-upright, 40 languages, folders in Start, a search in the settings, words of the song, and much more. Your settings go on as they are.
+Smooth Extended on top of the original's 0.7.1. Everything new in its versions 0.7.0 and 0.7.1 is in it: a bar that can stand upright,
+40 languages, folders in Start, a search in the settings, words of the song, and much more. Your settings go on as they are.
 
 ### New
 
