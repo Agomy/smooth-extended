@@ -208,6 +208,8 @@ pub struct Ctx {
     pub h: f32,
     /// The island at the left end, when the row is one piece: what is on it stands clear of the round corner.
     pub first: Option<smooth_core::config::Island>,
+    /// The islands show only their numbers: the user wants that, or there is no room for more.
+    pub compact: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]

@@ -11,7 +11,7 @@ use smooth_compose::parts::Lens;
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer};
 use smooth_core::color::Color;
 use smooth_core::config::{Edge, Island};
-use smooth_core::{dash, Rect};
+use smooth_core::{dash, gear, Rect};
 use smooth_motion::Motion;
 use smooth_platform::util::{self, Monitor};
 use std::rc::Rc;
@@ -67,7 +67,7 @@ impl Dash {
                 gfx: gfx.clone(),
                 _target: target,
                 root,
-                ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: h / scale, first: None },
+                ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: h / scale, first: None, compact: false },
                 style: GlassStyle::new(gfx, Backdrop::Solid, scale, overlay::shadow(st))?,
                 wall: None,
                 back: None,
@@ -110,17 +110,21 @@ impl Dash {
     pub fn refresh(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
         let mut parts = std::mem::take(&mut self.parts);
         let first = parts.is_empty();
-        let places = dash::arrange(self.ctx.w, self.ctx.h);
+        let places = dash::arrange(self.ctx.w, self.ctx.h, gear::shown(&st.gear, &st.cfg.gear.hidden).next().is_some());
+        // The last device with a battery may be gone.
+        for (_, s) in parts.split_off(parts.len().min(places.len())) {
+            self.root.Children()?.Remove(&s.glass.root)?;
+        }
         let cx = self.cx(st, motion);
         for (n, (i, r)) in PARTS.into_iter().zip(places).enumerate() {
             let (what, r) = (What::Dash(i), r.offset(0.0, self.top));
-            if first {
+            if n >= parts.len() {
                 let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &what, r, (0.5, 0.5))?;
                 self.root.Children()?.InsertAtTop(&s.glass.root)?;
-                s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover(), motion.wave(n as f32 * 120.0))?;
+                s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover(), motion.wave(if first { n as f32 * 120.0 } else { 0.0 }))?;
                 parts.push((i, s));
-            } else if let Some((_, s)) = parts.iter_mut().find(|p| p.0 == i) {
-                s.update(&cx, &what, r, dirty, None)?;
+            } else {
+                parts[n].1.update(&cx, &what, r, dirty, None)?;
             }
         }
         self.parts = parts;

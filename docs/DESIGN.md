@@ -58,6 +58,9 @@ a round end of the plate. The plate and the islands ride on carriers that all mo
 The *full* form is the same with a plate that is as wide as the screen. Only the order of the islands counts there as well, and the row stays in
 the middle, so dragging means the same in every form.
 
+When a row is too wide for its screen, that screen turns *compact* by itself (`Ctx::compact`) before an island is left out. It goes back once there is
+a little more room than it needs, so that the title of a song does not make the curves come and go.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is
@@ -146,7 +149,12 @@ its answer apart from those to G HUB, which may run as well. A device that refus
 keeps its last level for half an hour. All are asked every two minutes, when something is plugged in and when the panel opens, and not at all while the island is off.
 An empty slot of a receiver is only known by its silence, so a look takes about two seconds, nearly all of it waiting.
 
-The dashboard (`shell/dash.rs`) is a window like any other, not one that is always on top, and holds five surfaces with the same kind of page as a panel. It
+Those looks also make the curves of the last seven days (`core/drain.rs`). Only a change is written, and how long a level has lasted only with the next one or
+at the end. More than 15 minutes without a look is a gap. The time left comes from all discharges of those days: for what lies there ready all day the
+nights count, for what is switched on to be used only the time it is on. A level that rises by 5 was charged, even if nobody saw it, and one worked out
+from a voltage has to move by 2, as it flutters by 1.
+
+The dashboard (`shell/dash.rs`) is a window like any other, not one that is always on top, and holds five or six surfaces with the same kind of page as a panel. It
 never takes the keyboard, comes forward when it is clicked, and has nothing but its background behind the bar. Its glass lies on the blurred
 desktop picture even if the bar shows what is behind it, because a video shining through would be hard to read over and work for the graphics card. While it can be seen, everything is
 measured once a second and the lists of programs every other time, in a game every fourth. Under something in full screen nothing is measured. With 32 threads it takes 7% of one core.
@@ -252,7 +260,7 @@ reaches it), whether the pointer called it back, whether something of it is open
 - With nothing to show, the window is hidden too, so the system can hand the screen to a video or a game directly.
 - The input window keeps a thread of two pixels along the edge. Touching it lights up the place at once, and 30 ms later the bar comes out
   from there. It leaves once the pointer is 80 units away.
-- In a game, all of Smooth rests: nothing is measured, and no bar takes clicks. With `games.only_there` that is so only on the screen of the game.
+- In a game, all of Smooth rests: nothing is measured, and no bar takes clicks. Only the batteries of devices are asked for as long as a bar is in sight. With `games.only_there` that is so only on the screen of the game.
   The keys belong to the game either way.
 - What is full screen has the edge to itself, without the thread. A video has buttons down there, and in many games the pointer wanders about
   unseen while the mouse turns the view.
@@ -376,6 +384,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `seen.json` | which notifications you have looked at |
+| `batteries.json` | how full the batteries of your devices were in the last seven days |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |
 | `claude.json` | the last plan limits Claude Code reported |

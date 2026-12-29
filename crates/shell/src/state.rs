@@ -452,6 +452,8 @@ pub struct State {
     pub past: VecDeque<Moment>,
     /// The devices with a battery that are there.
     pub gear: Vec<smooth_core::gear::Device>,
+    /// Their batteries in the last days.
+    pub drain: smooth_core::drain::History,
     /// The name of the processor, once somebody has asked for it.
     pub processor: String,
 
@@ -552,6 +554,7 @@ impl State {
             lists: Default::default(),
             past: Default::default(),
             gear: vec![],
+            drain: Default::default(),
             processor: String::new(),
             notes: vec![],
             notes_denied: false,

@@ -12,6 +12,8 @@ pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 /// How much wider the first and the last island of a joined row are, because of the round ends.
 pub const END: f32 = 4.0;
+/// The room that has to be left before a row shows its curves again.
+const SPARE: f32 = 40.0;
 /// How far the bar is from the edge it is at.
 pub fn off(st: &State) -> f32 {
     if st.cfg.bar.full() {
@@ -65,19 +67,32 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let order = &st.cfg.bar.order;
     let (gap, margin) = (gap(st), margin(st));
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
-    // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0);
+    let sizes = |ctx: Ctx| -> Vec<_> {
+        let all = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, ctx, *i).0 } });
+        // Keep the user's position in the order even when all favourite apps are closed.
+        all.filter(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0).collect()
+    };
+    // What was too tight has to have a little more room than it needs, or a song title could make it go back and forth.
+    let spare = if ctx.compact && !st.cfg.bar.compact { SPARE } else { 0.0 };
+    ctx.compact = st.cfg.bar.compact;
+    let mut items = sizes(*ctx);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + gap).sum();
-        let (least, room) = (10.0 + bar::SLOT, ctx.w - margin * 2.0 - others);
+        let least = 10.0 + bar::SLOT;
+        let room = ctx.w - margin * 2.0 - others - if ctx.compact { 0.0 } else { spare };
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
-        // Too tight: apps matter more than the widgets, and those furthest from the pill go first.
+        // Too tight: first the curves and further words go, on this screen only.
+        if !ctx.compact {
+            ctx.compact = true;
+            items = sizes(*ctx);
+            continue;
+        }
+        // Still too tight: apps matter more than the widgets, and those furthest from the pill go first.
         let far = |i: &Item<Island>| order.iter().position(|o| *o == i.kind).unwrap_or(mid).abs_diff(mid);
         let Some(out) = items.iter().filter(|i| !i.kind.fixed()).max_by_key(|i| far(i)).map(|i| i.kind) else { break };
         items.retain(|i| i.kind != out);
@@ -196,7 +211,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h, first: None }, State::new(Default::default(), look))
+        (Ctx { apps: 0, monitor: 0, w, h, first: None, compact: false }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -248,6 +263,26 @@ mod tests {
     }
 
     #[test]
+    fn curves_go_before_any_island_does() {
+        let sh = shared();
+        let order = [Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
+        let look = |w: f32, was: bool| {
+            let (mut ctx, mut st) = screen(w, 1052.0);
+            st.cfg.bar.order = order.to_vec();
+            ctx.compact = was;
+            let row = islands(&st, &sh, &mut ctx, None);
+            (row.len(), ctx.compact)
+        };
+        let widths = || (600..2400).map(|w| w as f32);
+        assert_eq!(look(2400.0, false), (order.len(), false), "room for everything");
+        assert!(widths().all(|w| look(w, false).1 || look(w, false).0 == order.len()), "none is missing while there are curves");
+        assert!(widths().any(|w| look(w, false) == (order.len(), true)), "without them all fit on a smaller screen");
+        // It does not go back and forth at the limit.
+        let limit = |was| widths().find(|w| !look(*w, was).1).unwrap();
+        assert_eq!(limit(true) - limit(false), SPARE);
+    }
+
+    #[test]
     fn a_joined_row_is_one_piece_and_has_room_for_more() {
         let sh = shared();
         for w in [1684.0, 1366.0, 1080.0] {
@@ -268,9 +303,10 @@ mod tests {
             if row.len() == apart.len() {
                 assert!(p.w < apart.last().unwrap().1.right() - apart[0].1.x);
             }
+            let already = ctx.compact;
             st.cfg.bar.compact = true;
             let compact = islands(&st, &sh, &mut ctx, None);
-            assert!(compact.len() > row.len() || plate(&st, ctx.w, &compact).unwrap().w < p.w);
+            assert!(if already { compact == row } else { plate(&st, ctx.w, &compact).unwrap().w < p.w });
         }
     }
     #[test]

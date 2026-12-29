@@ -84,6 +84,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Gpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Gpu | I::Disk | I::Network) => STATS | ICONS,
+        What::Dash(I::Gear) => GEAR,
         What::Dash(_) => STATS | ICONS,
         What::Island(I::Ai) | What::Widget(I::Ai) => LIMITS | CLOCK,
         What::Island(I::Gear) => GEAR,
@@ -167,7 +168,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         // Its place comes from the screen; this is for pictures of it.
         What::Dash(i) => dash::PARTS.iter().position(|p| p == i).map_or((0.0, 0.0), |n| {
-            let r = smooth_core::dash::arrange(1888.0, 1118.0)[n];
+            let r = smooth_core::dash::arrange(1888.0, 1118.0, true)[n];
             (r.w, r.h)
         }),
         What::Home => home::size(st, ctx),

@@ -319,7 +319,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let day = Date::of(st.now);
     // Round ends need room that straight ones do not.
     let joined = st.cfg.bar.joined();
-    let full = !st.cfg.bar.compact;
+    let full = !ctx.compact;
     let beside = |f: &Flow, w: f32| if joined { 8.0 } else { (f.h - w) / 2.0 };
     match i {
         Island::Pill => return pill(f, st),

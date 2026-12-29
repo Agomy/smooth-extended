@@ -3,6 +3,24 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Unreleased
+
+### New
+
+- The devices panel shows how full each battery was over the last seven days, and about how long it will last: in days for a mouse or keyboard, used
+  as in those days, and in hours of use for headsets and controllers. It takes a day or so and a tenth of the battery before it can say. Dashes stand
+  for times when a device was off. The dashboard has the two devices with the lowest batteries below the network. All of it stays on your PC.
+
+### Better
+
+- When the islands do not all fit on a screen, their curves and further words go first, on that screen only. An island is left out only if that is
+  not enough.
+
+### Fixed
+
+- While a game ran, the batteries of mice and headsets stayed as they were when it began, or were missing. They now stay up to date as long as
+  a bar can be seen on another screen.
+
 ## 0.6.0+3
 
 ### New

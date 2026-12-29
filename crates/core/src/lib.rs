@@ -7,6 +7,7 @@ pub mod config;
 pub mod dash;
 pub mod date;
 pub mod deck;
+pub mod drain;
 pub mod edit;
 pub mod feeds;
 pub mod gear;

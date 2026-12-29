@@ -372,7 +372,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
             }
             _ => {}
         }
-        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None };
+        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None, compact: false };
         let whole = list.is_empty();
         let parts: Vec<(What, Rect)> = if whole {
             layout::islands(&st, sh, &mut ctx, None).into_iter().map(|(i, r)| (What::Island(i), r)).collect()
@@ -517,10 +517,10 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
 fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<u8>)> {
     use smooth_core::dash;
     let scale = dash::zoom(1.14, 1.0, w, h);
-    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale, first: None };
+    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale, first: None, compact: false };
     let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
         p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
-        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h)) {
+        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h, true)) {
             glass(p, st, r, views::radius(&What::Dash(i), r.h));
             view(p, st, ctx, &What::Dash(i), r);
         }
@@ -530,7 +530,7 @@ fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<
 /// `spread`: the bar with all apps out.
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, spread: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
-    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None };
+    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0, first: None, compact: false };
     let (w, h) = match list.first() {
         None => (1920.0, 130.0),
         Some(x) => {
@@ -727,6 +727,17 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         Device { name: "Ear (2)".into(), kind: Gear::Earbuds, charge: charge(70, false), bluetooth: true },
     ];
     st.cfg.gear.hidden = vec!["Ear (2)".into()];
+    // A week of evenings. The mouse is charged once, the headset every third day.
+    let now = os::util::now();
+    for i in (0..7 * 24 * 30).rev() {
+        let (at, day, hour) = (now - i * 120, i as f32 / 720.0, (i / 30) % 24);
+        let mut d = st.gear[..2].to_vec();
+        d[0].charge.percent = Some(if day > 4.7 { 34.0 + (day - 4.7) * 8.0 } else { 68.0 + day * 6.8 } as u8);
+        let night = [76.0, 88.0, 28.0, 40.0, 52.0, 64.0, 76.0][(i / 720) as usize];
+        d[1].charge.percent = Some((night + (i % 720) as f32 / 150.0 * 12.0).min(100.0) as u8);
+        d.truncate(if hour < 5 { 2 } else { 1 });
+        st.drain.look(&d, at);
+    }
     st.processor = "AMD Ryzen 9 5950X".into();
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.gpu = (0..60).map(|i| 0.3 + 0.15 * (i as f32 * 0.25).cos()).collect();

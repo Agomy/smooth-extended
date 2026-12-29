@@ -117,6 +117,7 @@ pub struct Unsaved {
     pub stash: bool,
     pub screen: bool,
     pub seen: bool,
+    pub drain: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -295,6 +296,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.seen = store::load(&file("seen.json"));
+        st.drain = store::load(&file("batteries.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -591,7 +593,9 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
-        let gear = widget == Some(Island::Gear) || self.lively() && self.st.cfg.bar.order.contains(&Island::Gear);
+        // A look every two minutes costs a game nothing, and what the other screens show would be wrong for hours.
+        let look = self.visible && asks_devices(!self.lively(), self.screens.iter().any(|s| s.side == Side::Here));
+        let gear = widget == Some(Island::Gear) || look && self.st.cfg.bar.order.contains(&Island::Gear);
         if !gear {
             self.cancel(Tick::Gear);
             self.gear_silent = 0;
@@ -1072,9 +1076,15 @@ impl App {
                 }
             }
             Msg::Gear(v) => {
+                let new = st.drain.look(&v.devices, util::now());
                 if st.gear != v.devices {
                     st.gear = v.devices;
                     self.dirty |= topic::GEAR;
+                }
+                if new {
+                    self.unsaved.drain = true;
+                    self.dirty |= topic::GEAR;
+                    self.after(Tick::Save, 60_000);
                 }
                 self.gear_silent = if v.silent { self.gear_silent + 1 } else { 0 };
                 if v.silent && self.waiting(Tick::Gear) {
@@ -2527,6 +2537,9 @@ impl App {
         if u.seen {
             ok &= store::save(&file("seen.json"), &st.seen).is_ok();
         }
+        if u.drain {
+            ok &= store::save(&file("batteries.json"), &st.drain).is_ok();
+        }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.
             self.unsaved = u;
@@ -2539,6 +2552,8 @@ impl App {
     }
     fn leave(&mut self) {
         self.screen_time();
+        // How long the last level has lasted is only written with the next one, or now.
+        self.unsaved.drain |= !self.st.gear.is_empty();
         self.save();
         audio::stop_listening();
         keys::stop();
@@ -2579,6 +2594,11 @@ fn rests(game: bool, only_there: bool, there: bool) -> bool {
     game && (!only_there || there)
 }
 
+/// Whether the devices are asked for their batteries: also while the bars rest, as long as one is `in_sight`.
+fn asks_devices(rest: bool, in_sight: bool) -> bool {
+    !rest || in_sight
+}
+
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
@@ -2609,6 +2629,13 @@ mod tests {
         assert!(!rests(false, false, true) && !rests(false, true, true), "a film is no game");
         assert!(rests(true, false, false) && rests(true, false, true));
         assert!(rests(true, true, true) && !rests(true, true, false));
+    }
+    #[test]
+    fn batteries_go_on_beside_a_game() {
+        let rest = rests(true, false, false);
+        assert!(asks_devices(rest, true), "on another screen");
+        assert!(!asks_devices(rest, false), "nobody can see it");
+        assert!(asks_devices(false, false));
     }
     #[test]
     fn step_aside_survives_native_start_menu_until_focus_leaves() {

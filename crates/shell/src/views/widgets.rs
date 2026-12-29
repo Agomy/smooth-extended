@@ -5,7 +5,8 @@ use crate::ui::*;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
-use smooth_core::gear::Kind as Gear;
+use smooth_core::drain::{Left, DAYS};
+use smooth_core::gear::{Device, Kind as Gear};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::parts;
 use smooth_core::usage::{seats, Plan, Window};
@@ -28,6 +29,9 @@ const NOTE: f32 = 38.0;
 const TRANSPORT: f32 = 44.0;
 /// A device with a battery, and the switch below them.
 const DEVICE: f32 = 50.0;
+/// The same with the last days of its battery, and what is between two of them.
+const DRAIN: f32 = 122.0;
+const BETWEEN: f32 = 10.0;
 const WARN: f32 = 58.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
@@ -55,7 +59,19 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             }
             Island::Disk => (366.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * DISK + 52.0 + LIST_HEAD + TOP as f32 * ROW + NOTE).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
-            Island::Gear => (340.0, (PAD * 2.0 + 34.0 + if st.gear.is_empty() { 96.0 } else { st.gear.len() as f32 * DEVICE } + 10.0 + WARN).min(max)),
+            Island::Gear => {
+                let (n, rest) = (st.gear.len() as f32, PAD * 2.0 + 34.0 + 10.0 + WARN);
+                let tall = n * (DRAIN + BETWEEN) - BETWEEN;
+                // Of very many there is only the list.
+                let list = if n == 0.0 {
+                    96.0
+                } else if rest + tall <= max {
+                    tall
+                } else {
+                    n * DEVICE
+                };
+                (360.0, (rest + list).min(max))
+            }
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -217,19 +233,75 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// How far back the batteries go.
+pub fn days() -> String {
+    plural(DAYS as u64, "day", "days")
+}
+/// How long a battery will last, unless it is being charged.
+pub fn lasts(st: &State, d: &Device) -> Option<String> {
+    if d.charge.charging || d.charge.percent.is_none() {
+        return None;
+    }
+    let time = match st.drain.left(d) {
+        None => return Some(tr("Working out how long it lasts").into()),
+        Some(Left::Hours(n)) => plural(n, "hour", "hours"),
+        Some(Left::Days(n)) => plural(n, "day", "days"),
+    };
+    Some(tr("Lasts about {} more").replace("{}", &time))
+}
+/// The battery of a device in the last days. Where nobody knows, dashes lead from one part to the next.
+pub fn drain(ui: &Ui, r: Rect, d: &Device) {
+    let c = ui.c;
+    for k in [0.0, 0.5, 1.0] {
+        ui.p.fill(rect(r.x, (r.y + r.h * k).round(), r.w, 1.0), 0.0, c.track.alpha(c.track.a * 0.5));
+    }
+    let runs = ui.st.drain.curve(&d.name, utc(ui.st));
+    for p in runs.windows(2) {
+        let (Some(a), Some(b)) = (p[0].levels.last(), p[1].levels.first()) else { continue };
+        let w = (p[1].from - p[0].to) * r.w;
+        let n = ((w + 3.0) / 7.0).round().max(1.0);
+        let at = |k: f32| a + (b - a) * k;
+        for i in 0..n as usize {
+            let (k, l) = (i as f32 / n, (i as f32 + 0.57) / n);
+            ui.p.chart(rect(r.x + p[0].to * r.w + k * w, r.y, (l - k) * w, r.h), &[at(k), at(l)], 1.2, c.dim, false);
+        }
+    }
+    for p in &runs {
+        // One look alone would be too short to see.
+        let w = ((p.to - p.from) * r.w).max(2.0);
+        ui.p.chart(rect((r.x + p.from * r.w).min(r.right() - w), r.y, w, r.h), &p.levels, 1.8, c.accent, true);
+    }
+}
+
 /// The devices with a battery, and which of them are on the bar.
 fn gear(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    title(ui, &mut a, tr("Devices"), "");
+    title(ui, &mut a, tr("Devices"), &if st.gear.is_empty() { String::new() } else { days() });
     a.cut_top(4.0);
     let foot = a.cut_bottom(WARN);
     a.cut_bottom(10.0);
     if st.gear.is_empty() {
         ui.empty(a, g::BATTERY[5], tr("No device with a battery"), tr("None that is on and says how full it is"));
     }
-    let room = (a.h / DEVICE + 0.01) as usize;
+    let tall = st.gear.len() as f32 * (DRAIN + BETWEEN) - BETWEEN <= a.h + 0.1;
+    let room = if tall { st.gear.len() } else { (a.h / DEVICE + 0.01) as usize };
     for d in st.gear.iter().take(room) {
-        let mut r = a.cut_top(DEVICE);
+        let mut r = if tall {
+            let card = a.cut_top(DRAIN);
+            a.cut_top(BETWEEN);
+            ui.card(card);
+            let mut q = card.inset(12.0, 4.0);
+            let r = q.cut_top(DEVICE);
+            q.cut_bottom(4.0);
+            let t = q.cut_bottom(16.0);
+            ui.text(&tr("{} days ago").replace("{}", &DAYS.to_string()), t, 11.0, 400, c.dim);
+            ui.right(tr("now"), t, 11.0, 400, c.dim);
+            q.cut_bottom(3.0);
+            drain(ui, q, d);
+            r
+        } else {
+            a.cut_top(DEVICE)
+        };
         battery_ring(ui, r.cut_left(36.0), d, 15.0);
         r.cut_left(12.0);
         let on = !st.cfg.gear.hidden.contains(&d.name);
@@ -256,7 +328,8 @@ fn gear(ui: &mut Ui, mut a: Rect) {
         let more = [kind, if d.bluetooth { "Bluetooth" } else { "" }, if d.charge.charging { tr("Charging") } else { "" }, if d.charge.guessed && !d.charge.charging { tr("estimated") } else { "" }];
         let more: Vec<_> = more.into_iter().filter(|s| !s.is_empty()).collect();
         ui.text(&d.name, rect(r.x, r.cy() - 19.0, r.w, 20.0), 13.5, 600, c.text);
-        ui.text(&more.join(" · "), rect(r.x, r.cy() + 1.0, r.w, 17.0), 12.0, 400, c.dim);
+        let below = lasts(st, d).filter(|_| tall).unwrap_or_else(|| more.join(" · "));
+        ui.text(&below, rect(r.x, r.cy() + 1.0, r.w, 17.0), 12.0, 400, c.dim);
     }
     ui.card(foot);
     let label = tr("Tell me when a battery is low");
@@ -952,7 +1025,7 @@ mod tests {
     #[test]
     fn preview_reserves_one_row_per_app_and_respects_screen_height() {
         let mut st = example();
-        let mut ctx = Ctx { w: 1366.0, h: 768.0, monitor: 1, apps: 1, first: None };
+        let mut ctx = Ctx { w: 1366.0, h: 768.0, monitor: 1, apps: 1, first: None, compact: false };
         let what = What::Windows("Player".into());
         let height = size(&st, ctx, &what).1;
         st.cfg.home.media = false;
