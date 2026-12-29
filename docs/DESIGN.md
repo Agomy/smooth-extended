@@ -113,6 +113,10 @@ Icons are taken straight from the files they are in. The usual way, `IShellItemI
 256×256 and for as long as the process lives, which made 48 MB for some 230 apps.
 A program with no icon in its file is asked for the one its window shows, and so is a shortcut to one.
 
+Nearly all of the time an icon takes is spent in Windows: some 12 ms for a program, 20 ms for a store app. So those of all apps are loaded before
+Start shows them. Whenever the list of apps has been read, whatever is missing is loaded, one at a time and after everything that is in sight.
+That covers the start, new apps, icons that were not ready yet, and new versions of store apps. The icons of apps are never dropped to save memory.
+
 ## The loop
 
 ```

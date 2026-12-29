@@ -30,7 +30,7 @@ use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::{audio, badges, keyboard, keys, media, net, notify, power, stats, taskbar, tray, util, vault, wins};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -1871,12 +1871,17 @@ impl App {
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {
-                // Whatever is still in use will be asked for again.
-                if st.icons.borrow().len() > 500 {
-                    st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
+                let mut icons = st.icons.borrow_mut();
+                // Whatever is still in use will be asked for again. The apps stay: there are only so many.
+                if icons.len() > 500 + st.apps.len() {
+                    let apps: HashSet<&str> = st.apps.iter().map(|a| st.icon_key(&a.id)).collect();
+                    icons.retain(|k, _| k.starts_with("tray:") || apps.contains(k.as_str()));
+                    self.dirty |= topic::ICONS;
                 }
-                st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
-                self.dirty |= topic::ICONS;
+                // Nobody waits for one that was loaded ahead.
+                if icons.insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra))).is_some() {
+                    self.dirty |= topic::ICONS;
+                }
             }
             Msg::StartPins(v) => {
                 let v = v.unwrap_or_default();
@@ -1895,8 +1900,10 @@ impl App {
             }
             Msg::Apps(v) => {
                 if st.apps == v {
-                    return;
+                    return self.foresee(&[]);
                 }
+                // A new version of a store app is in another place, and may have another icon.
+                let moved: Vec<String> = v.iter().filter(|a| st.app(&a.id).is_some_and(|b| b.place != a.place)).map(|a| a.id.clone()).collect();
                 let gone = st.apps.iter().filter(|a| !v.iter().any(|b| b.id == a.id));
                 // Before Windows knew a new app there was at best the icon of its window to be had. The first list
                 // is no news, though: only what could not be found comes again.
@@ -1912,6 +1919,7 @@ impl App {
                 self.mend_pins();
                 self.windows();
                 self.refresh_search();
+                self.foresee(&moved);
                 self.dirty |= topic::APPS | topic::SEARCH;
             }
             // Whoever writes may not be done yet.
@@ -2219,6 +2227,7 @@ impl App {
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
+            self.foresee(&[]);
         }
         self.restyle();
         // Both take a while to answer, and the panel that shows them should open complete.
@@ -2453,6 +2462,16 @@ impl App {
             let search = &self.st.cfg.search;
             jobs::apps(&self.link, search.folders && search.apps_as == AppsAs::List);
         }
+    }
+    /// Have the icons of all apps before Start shows them: those that are missing, and those to be `renewed`, which stay until then.
+    fn foresee(&self, renewed: &[String]) {
+        let st = &self.st;
+        if self.run.hands_off || !st.cfg.search.all_apps {
+            return;
+        }
+        let icons = st.icons.borrow();
+        let missing = |a: &&os::apps::App| renewed.contains(&a.id) || !matches!(icons.get(st.icon_key(&a.id)), Some(Some(_)));
+        self.to.loader.ahead(st.apps.iter().filter(missing).map(|a| st.icon_key(&a.id).to_string()).collect());
     }
     /// Look at the apps again in `ms`, and twice more: Windows takes some seconds to put a new shortcut into its own
     /// list, or to drop one, and does not say when it has.
