@@ -363,6 +363,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.speed",
             "look.marquee",
             "look.saving",
+            "look.sparing",
             "look.album_colour",
         ],
         Page::Bar => &[
@@ -606,6 +607,7 @@ fn look(l: &mut List) {
         tr("Calmer, with the wallpaper as glass"),
         picks!(cfg.look.saving, look.saving; tr("Like Windows") => Saving::Windows, tr("Always") => Saving::Always, tr("Never") => Saving::Never),
     );
+    l.toggle(tr("Use less processor time"), tr("The bars and the light of the music move less often"), cfg.look.sparing, |c| c.look.sparing ^= true);
     if own {
         accent(l);
         l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);

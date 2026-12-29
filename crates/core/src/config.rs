@@ -473,6 +473,8 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub saving: Saving,
+    /// Move the light and the bars of the music less often.
+    pub sparing: bool,
     pub album_colour: bool,
 }
 
@@ -1199,6 +1201,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             saving: Saving::Windows,
+            sparing: false,
             marquee: true,
             album_colour: true,
         }

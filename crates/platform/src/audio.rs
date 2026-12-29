@@ -3,7 +3,7 @@
 use crate::util::{process_path, take};
 use crate::Post;
 use smooth_core::hush::{out, Hush};
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
 use windows::core::*;
@@ -433,8 +433,24 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
 }
 pub const BANDS: usize = 5;
 static LISTENING: AtomicU32 = AtomicU32::new(0);
+static SPARING: AtomicBool = AtomicBool::new(false);
 
-/// Listen to what `app` plays and report how much each band moves, about 30 times a second. `app` is the name the
+/// Report less often, for computers that have better things to do.
+pub fn spare(on: bool) {
+    SPARING.store(on, Relaxed);
+}
+/// The time between two reports.
+pub fn beat() -> Duration {
+    if SPARING.load(Relaxed) {
+        SPARE_BEAT
+    } else {
+        BEAT
+    }
+}
+const BEAT: Duration = Duration::from_millis(33);
+const SPARE_BEAT: Duration = Duration::from_millis(100);
+
+/// Listen to what `app` plays and report how much each band moves, about 30 times a second, or 10 (`spare`). `app` is the name the
 /// player has in the media controls.
 /// Only the levels leave this function; the sound itself is thrown away.
 pub fn listen(app: String, post: Post<[f32; BANDS]>) {
@@ -520,7 +536,8 @@ fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Re
         let mut at = 0;
         let mut dance = Dance::default();
         while LISTENING.load(Relaxed) == me {
-            std::thread::sleep(Duration::from_millis(33));
+            let beat = beat();
+            std::thread::sleep(beat);
             if LISTENING.load(Relaxed) != me {
                 break;
             }
@@ -537,14 +554,14 @@ fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Re
                 any |= n > 0 && !silent;
                 cap.ReleaseBuffer(n)?;
             }
-            if let Some(levels) = dance.step(if any { bands(&ring, at, rate) } else { [SILENCE; BANDS] }) {
+            if let Some(levels) = dance.step(if any { bands(&ring, at, rate) } else { [SILENCE; BANDS] }, beat) {
                 if LISTENING.load(Relaxed) == me {
                     *flat = levels == [0.0; BANDS];
                     post(levels);
                 }
             }
             // Nothing to hear for two seconds: is it playing somewhere else by now?
-            if dance.quiet > 0 && dance.quiet % 60 == 0 && take(output_of(&e, app)?.GetId()?) != here {
+            if dance.quiet > 0 && dance.quiet % (2000 / beat.as_millis() as u32) == 0 && take(output_of(&e, app)?.GetId()?) != here {
                 break;
             }
         }
@@ -572,11 +589,13 @@ impl Default for Dance {
     }
 }
 impl Dance {
-    /// Called about 30 times a second. `None`: still flat, nothing new to show.
-    fn step(&mut self, db: [f32; BANDS]) -> Option<[f32; BANDS]> {
+    /// Called once in every `beat`; the bars rise and fall as fast whatever that is. `None`: still flat, nothing new to show.
+    fn step(&mut self, db: [f32; BANDS], beat: Duration) -> Option<[f32; BANDS]> {
+        let n = beat.as_secs_f32() / BEAT.as_secs_f32();
+        let (up, down) = (0.35f32.powf(n), 0.7f32.powf(n));
         for (t, db) in self.top.iter_mut().zip(db) {
             // It takes some ten seconds to get used to a quieter song.
-            *t = (*t - 0.1).max(db).max(FAINT);
+            *t = (*t - 0.1 * n).max(db).max(FAINT);
         }
         let loudest = self.top.iter().copied().fold(FAINT, f32::max);
         for ((o, db), t) in self.out.iter_mut().zip(db).zip(self.top) {
@@ -584,7 +603,7 @@ impl Dance {
             let top = t * 0.8 + loudest * 0.2;
             let now = ((db - top) / SPAN + 1.0).clamp(0.0, 1.0);
             // Up at once, down gently.
-            *o = if now > *o { *o + (now - *o) * 0.65 } else { *o * 0.7 + now * 0.3 };
+            *o = now + (*o - now) * if now > *o { up } else { down };
         }
         if self.out.iter().all(|v| *v < 0.01) {
             self.out = [0.0; BANDS];
@@ -647,6 +666,16 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 mod tests {
     use super::*;
     #[test]
+    fn the_bars_fall_as_fast_when_they_move_less_often() {
+        let after = |beat: Duration, n: usize| {
+            let mut d = Dance { out: [1.0; BANDS], ..Default::default() };
+            (0..n).filter_map(|_| d.step([SILENCE; BANDS], beat)).last().unwrap()[0]
+        };
+        // Both are about a third of a second.
+        let (often, less) = (after(Duration::from_millis(33), 9), after(Duration::from_millis(100), 3));
+        assert!((often - less).abs() < 0.02, "{often} {less}");
+    }
+    #[test]
     fn a_tone_lights_up_its_band() {
         for (hz, band) in [(90.0, 0), (250.0, 1), (700.0, 2), (2000.0, 3), (6000.0, 4)] {
             let ring: Vec<f32> = (0..N).map(|i| (std::f32::consts::TAU * hz * i as f32 / 48000.0).sin() * 0.5).collect();
@@ -666,23 +695,23 @@ mod tests {
     #[test]
     fn silence_settles_to_exact_zero_and_goes_idle() {
         let mut d = Dance { out: [0.8, 0.6, 0.9, 0.4, 0.5], ..Default::default() };
-        let sent: Vec<_> = (0..40).filter_map(|_| d.step([SILENCE; BANDS])).collect();
+        let sent: Vec<_> = (0..40).filter_map(|_| d.step([SILENCE; BANDS], BEAT)).collect();
         assert_eq!(sent.last().copied(), Some([0.0; BANDS]));
-        assert_eq!(d.step([SILENCE; BANDS]), None);
+        assert_eq!(d.step([SILENCE; BANDS], BEAT), None);
     }
     #[test]
     fn the_bars_move_as_much_in_a_quiet_song_as_in_a_loud_one() {
         // A beat twice a second that falls by 12 dB in between, after the bars got used to a loud one.
         let swing = |level: f32| {
             let mut d = Dance { top: [0.0; BANDS], ..Default::default() };
-            let heights: Vec<f32> = (0..900).filter_map(|i| d.step([level - (i % 15) as f32 * 0.8; BANDS])).skip(600).map(|v| v[0]).collect();
+            let heights: Vec<f32> = (0..900).filter_map(|i| d.step([level - (i % 15) as f32 * 0.8; BANDS], BEAT)).skip(600).map(|v| v[0]).collect();
             heights.iter().copied().fold(0.0, f32::max) - heights.iter().copied().fold(1.0, f32::min)
         };
         let (loud, quiet) = (swing(-6.0), swing(-26.0));
         assert!(loud > 0.25 && (loud - quiet).abs() < 0.05, "{loud} {quiet}");
         // But a whisper stays a whisper.
         let mut d = Dance::default();
-        let v = (0..90).filter_map(|_| d.step([-55.0; BANDS])).last().unwrap();
+        let v = (0..90).filter_map(|_| d.step([-55.0; BANDS], BEAT)).last().unwrap();
         assert!(v[0] < 0.3, "{v:?}");
     }
     #[test]

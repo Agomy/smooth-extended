@@ -968,6 +968,7 @@ impl App {
         let wave = self.st.keys.is_some() || self.screens.iter().any(|s| s.has_wave());
         let dance = self.visible && playing && !self.motion.reduced && !self.st.saving() && wave;
         let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
+        audio::spare(self.st.cfg.look.sparing);
         if player != self.listening {
             self.listening = player.clone();
             if let Some(app) = player {
@@ -976,9 +977,7 @@ impl App {
                 audio::stop_listening();
                 self.st.levels = [0.0; os::audio::BANDS];
                 let time = if self.motion.reduced { Duration::from_millis(1) } else { Duration::from_millis(250) };
-                for s in &self.screens {
-                    s.levels(&[0.0; 5], time);
-                }
+                let _ = smooth_compose::parts::Wave::set(&self.gfx, &[0.0; 5], time);
             }
         }
     }
@@ -1712,8 +1711,9 @@ impl App {
                 let Some(v) = active_levels(self.listening.is_some(), playing, v) else { return };
                 st.levels = v;
                 let flat = v == [0.0; os::audio::BANDS];
-                for s in self.screens.iter().filter(|s| flat || s.has_wave()) {
-                    s.levels(&v, Duration::from_millis(60));
+                if flat || self.screens.iter().any(|s| s.has_wave()) {
+                    // A little longer than until the next ones, so that they never stand still in between.
+                    let _ = smooth_compose::parts::Wave::set(&self.gfx, &v, audio::beat() + Duration::from_millis(27));
                 }
             }
             Msg::Sound(mut s) => {

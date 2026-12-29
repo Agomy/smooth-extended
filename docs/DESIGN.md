@@ -58,6 +58,9 @@ Windows 10 there is no *live*, and the wallpaper stands in. From there to Window
 While power is saved (`State::saving`, by default while Windows saves energy), the wallpaper takes the place of live glass, the springs are
 the calm ones, and nothing moves without end: no sound wave, no title that scrolls by. Windows says when that begins and ends; nobody asks it.
 
+All waves follow one set of properties (`Wave::set`), so a sound moves them once, however many screens there are. `look.sparing` keeps
+everything in sight, but reports the sound 10 instead of 30 times a second (`audio::beat`) and moves the light of the song by whole pixels.
+
 In a contrast theme (`State::contrast`) every colour is one of the theme, the glass is solid and has no shadow, and `Palette::edge` is set:
 `Ui::plate` and `Ui::chosen` draw an outline then, where a faint fill would not be seen.
 

@@ -997,11 +997,6 @@ impl Page {
         Ok(DragIcon { host: self.above.clone(), layer })
     }
 
-    pub fn levels(&self, v: &[f32; 5], time: Duration) {
-        if let Some(w) = &self.wave {
-            let _ = w.2.set(v, time);
-        }
-    }
     pub fn has_wave(&self) -> bool {
         self.wave.is_some()
     }
@@ -1355,6 +1350,10 @@ impl Surface {
     /// The song went on. Nothing has to be painted for that.
     pub fn song(&mut self, cx: &Cx) -> Result<()> {
         if let (Some(Light::Fill(v, ..)), Some(s)) = (&mut self.page.out.glow, cx.st.song()) {
+            let far = (s - *v).abs() * self.rect.w.max(self.rect.h) * cx.scale;
+            if cx.st.cfg.look.sparing && far < 1.0 {
+                return Ok(());
+            }
             *v = s;
             return self.light(cx);
         }
