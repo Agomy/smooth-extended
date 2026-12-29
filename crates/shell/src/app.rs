@@ -1014,8 +1014,13 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.over()) {
                     self.timer_done();
                 }
-                let song = self.progress() || self.music_card();
+                let song = self.music_card();
                 self.dirty |= topic::TIMER | if song { topic::MEDIA } else { 0 };
+                if self.progress() {
+                    for s in &mut self.screens {
+                        s.song(&self.st, self.motion);
+                    }
+                }
             }
             // As long as nobody touches anything, a mouse that sleeps goes on sleeping.
             Tick::Gear if self.gear_silent > 0 && self.gear_at.is_some_and(|t| util::idle_seconds() as u64 >= t.elapsed().as_secs()) => self.at(Tick::Gear, Instant::now() + gear_pause(1)),
@@ -2368,12 +2373,12 @@ impl App {
     fn over_music(&self) -> Option<(isize, f32)> {
         let (win, slot @ Slot::Bar(Island::Pill), _) = self.hover? else { return None };
         let s = self.screens.iter().find(|s| s.input == win)?;
-        let f = s.surface(slot).filter(|f| f.what == What::Island(Island::Pill))?;
+        s.surface(slot).filter(|f| f.what == What::Island(Island::Pill))?;
         let what = self.st.pill(s.m.id);
         if s.edge.upright() {
             return matches!(what, Pill::Media | Pill::Timer | Pill::Next(..) | Pill::Agents).then(|| (s.m.id, bar::pill_width(&self.st, &self.gfx.shared, s.ctx)));
         }
-        (self.st.cfg.pill.keys && what == Pill::Media).then_some((s.m.id, f.rect.w))
+        (self.st.cfg.pill.keys && what == Pill::Media).then(|| (s.m.id, bar::size(&self.st, &self.gfx.shared, s.ctx, Island::Pill).0))
     }
     /// Its keys come when the pointer rests there, not when it passes by, and go with it.
     pub fn media_keys(&mut self) {
@@ -2805,7 +2810,7 @@ impl App {
     fn near(&self, s: &Overlay) -> bool {
         // The pill of an upright bar can be much deeper than the others.
         let on_it = s.edge.upright() && matches!(self.hover, Some((w, Slot::Bar(_), _)) if w == s.input);
-        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale)
+        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + crate::layout::off(&self.st)) * s.scale)
     }
 
     fn power(&mut self) -> bool {
@@ -3766,7 +3771,7 @@ impl App {
             let g = &c.general;
             let hides: Vec<Hide> = self.st.displays.iter().map(|d| c.bar.hide_on(&d.key)).collect();
             let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key);
-            (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.backing)
+            (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, (c.bar.backing, c.bar.form))
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -3849,7 +3854,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if self.dash.is_some() && was.bar.distance != now.bar.distance {
+        if self.dash.is_some() && (was.bar.distance, was.bar.form) != (now.bar.distance, now.bar.form) {
             // The bar takes another part of the screen.
             self.later(Tick::Dash, 300);
         }

@@ -56,6 +56,11 @@ choice!(
     Backing { Off, Filled, Always }
 );
 choice!(
+    /// What the bar looks like as a whole: every island a piece of glass of its own, one piece for all that stand next to each
+    /// other, round only at its ends, or one from side to side right at the edge of the screen.
+    Form { Pills, Joined, Full }
+);
+choice!(
     /// Where Alt+Tab opens.
     SwitcherAt { Middle, Bar }
 );
@@ -499,6 +504,8 @@ pub struct Bar {
     pub reserve_space: bool,
     /// How far the bar is from the edge of the screen, in units of the interface.
     pub distance: f32,
+    pub form: Form,
+    /// Only for pills. The other forms have glass of their own.
     pub backing: Backing,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
@@ -838,6 +845,13 @@ impl Bar {
     pub fn floats(&self) -> bool {
         self.floating_panels || self.edge.upright()
     }
+    /// The islands lie on glass they share.
+    pub fn joined(&self) -> bool {
+        self.form != Form::Pills
+    }
+    pub fn full(&self) -> bool {
+        self.form == Form::Full
+    }
     /// How far an icon really grows: big ones have less room before they lie on their neighbours.
     pub fn grows(&self) -> f32 {
         self.growth.min(47.0 / self.icon_size)
@@ -1171,6 +1185,7 @@ impl Default for Bar {
             on_alert: false,
             reserve_space: true,
             distance: 8.0,
+            form: Form::Pills,
             backing: Backing::Off,
             icon_size: 26.0,
             magnify: true,
@@ -1442,9 +1457,6 @@ impl Config {
         if was("bar", "compact", ("bar", "meters")).and_then(|v| v.as_bool()) == Some(true) {
             self.bar.meters = Meters::Compact;
         }
-        if was("bar", "form", ("bar", "backing")).and_then(|v| v.as_str()).is_some_and(|f| f != "pills") {
-            self.bar.backing = Backing::Always;
-        }
     }
     /// Without ours, those of Windows are all there is.
     pub fn hides_banners(&self) -> bool {
@@ -1547,10 +1559,10 @@ mod tests {
         let old = "[alerts]\nreplace = true\n[look]\nprogress = true\n[bar]\ncompact = true\nform = \"full\"\n";
         let c = Config::parse(old);
         assert!(c.alerts.only_ours && c.pill.progress);
-        assert_eq!((c.bar.meters, c.bar.backing), (Meters::Compact, Backing::Always));
+        assert_eq!((c.bar.meters, c.bar.form), (Meters::Compact, Form::Full));
         // What was chosen since counts.
-        let c = Config::parse(&format!("{old}meters = \"number\"\nbacking = \"off\"\n[pill]\nprogress = false\n"));
-        assert_eq!((c.bar.meters, c.bar.backing, c.pill.progress), (Meters::Number, Backing::Off, false));
+        let c = Config::parse(&format!("{old}meters = \"number\"\n[pill]\nprogress = false\n"));
+        assert_eq!((c.bar.meters, c.pill.progress), (Meters::Number, false));
         let c = Config::parse("[bar]\nform = \"pills\"\ncompact = false\n");
         assert_eq!(c.bar, Bar::default());
     }

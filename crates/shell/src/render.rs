@@ -5,7 +5,7 @@ use crate::state::*;
 use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::painter::Shared;
-use smooth_compose::{Bitmap, Gfx, Painter};
+use smooth_compose::{Bitmap, Gfx, Light, Painter, Way};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::bluetooth::DeviceKind;
 use smooth_core::color::{rgb, Color, Contrast};
@@ -859,7 +859,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
             p.mirror(false);
         }
         if let Some(g) = out.glow {
-            p.glow(rect(0.0, 0.0, r.w, r.h), views::radius(st, w, (r.w, r.h)), g);
+            let straight = matches!(w, What::Island(i) if in_a_row(st, p.shared(), ctx, *i, g));
+            p.glow(rect(0.0, 0.0, r.w, r.h), (!straight).then(|| views::radius(st, w, (r.w, r.h))), g);
         }
         for (r, t, s) in out.marquee.iter().chain(&out.verse) {
             p.mirror(st.rtl);
@@ -903,6 +904,18 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
         }
     });
     out
+}
+/// Does the light of an island lie along two of its edges only, as in `Glass::glow`?
+fn in_a_row(st: &State, sh: &Shared, mut ctx: Ctx, i: Island, light: Light) -> bool {
+    let row = layout::islands(st, sh, &mut ctx, None);
+    let Some(r) = row.iter().find(|p| p.0 == i).map(|p| p.1) else { return false };
+    let Some(p) = layout::plates(st, sh, &ctx, &row).into_iter().map(|p| p.1).find(|p| p.contains(r.cx(), r.cy())) else { return false };
+    let left = match light.way() {
+        Way::Right => p.right() - r.right(),
+        Way::Left => r.x - p.x,
+        Way::Down => p.bottom() - r.bottom(),
+    };
+    st.cfg.bar.edge.turn((r.w, r.h)).1 <= views::bar::PILL_H && (!light.is_tail() || left > 0.5)
 }
 /// Where that would be opened from: its island, or one of the apps.
 fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
@@ -961,7 +974,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         }
         match list.first() {
             None => {
-                let whole = st.cfg.bar.backing == Backing::Always;
+                let whole = st.cfg.bar.backing == Backing::Always && !st.cfg.bar.joined();
                 if whole {
                     let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st) + 4.0 });
                     p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
@@ -973,10 +986,29 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                     Edge::Right => (w - ctx.w, 0.0),
                     Edge::Top | Edge::Left => (0.0, 0.0),
                 };
+                let plates: Vec<Rect> = layout::plates(st, sh, &ctx, &all).into_iter().map(|p| p.1.offset(cut.0, cut.1)).collect();
+                for r in &plates {
+                    if st.cfg.bar.full() {
+                        let s = edge.seat((w, h), *r);
+                        glass(p, st, edge.place((w, h), Seat { at: s.at - 4.0, len: s.len + 8.0, off: -4.0, deep: s.deep + 4.0 }), 0.0);
+                    } else {
+                        glass(p, st, *r, views::radius(st, &What::Island(Island::Status), (r.w, r.h)));
+                    }
+                }
+                let mut before = None;
                 let sunk = edge.inward(if whole { -layout::sink(st) } else { 0.0 });
                 for (i, r) in &all {
                     let (r, what) = (r.offset(cut.0 + sunk.0, cut.1 + sunk.1), What::Island(*i));
-                    if !whole || edge.turn((r.w, r.h)).1 > views::bar::PILL_H {
+                    let s = edge.seat((w, h), r);
+                    let flat = s.deep <= views::bar::PILL_H;
+                    if flat && plates.iter().any(|p| p.contains(r.cx(), r.cy())) {
+                        let at = if layout::mirrored(st) { s.end() } else { s.at };
+                        if before.is_some_and(|b: f32| (b - at).abs() < 0.5) {
+                            p.fill(edge.place((w, h), Seat { at: if layout::mirrored(st) { at - 1.0 } else { at }, len: 1.0, ..s }), 0.0, st.pal.line);
+                        }
+                        before = Some(if layout::mirrored(st) { s.at } else { s.end() });
+                    } else if !whole || !flat {
+                        before = None;
                         glass(p, st, r, views::radius(st, &what, (r.w, r.h)));
                     }
                     view(p, st, ctx, &what, r, 0.0);

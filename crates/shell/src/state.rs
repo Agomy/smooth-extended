@@ -1487,6 +1487,11 @@ impl State {
     pub fn program(&self, a: &Agent) -> Option<&os::apps::App> {
         self.app_by(a.by).or_else(|| self.app(self.owner.get(&self.window(a)?.hwnd)?))
     }
+    /// How far the song has got, if that is wanted and its player says how long it is.
+    pub fn song(&self) -> Option<f32> {
+        let t = self.track.as_ref().filter(|t| self.cfg.pill.progress && t.duration > 0.0)?;
+        Some((t.now() / t.duration).clamp(0.0, 1.0) as f32)
+    }
     /// The agents that wait for the user, or else those at work, if that is of interest.
     pub fn busy_agents(&self) -> Vec<&Agent> {
         let all = || self.agents.iter().flatten();

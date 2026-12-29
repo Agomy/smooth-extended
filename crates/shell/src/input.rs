@@ -3,7 +3,7 @@ use crate::acts::At;
 use crate::app::{App, Tick};
 use crate::drop::{self, Does, Hint, Load};
 use crate::jobs::Msg;
-use crate::layout::GAP;
+use crate::layout::{gap, margin};
 use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot, Spread};
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke, Pull};
@@ -1141,7 +1141,7 @@ impl App {
         let whole = s.edge.turn((s.ctx.w, s.ctx.h)).0;
         // From where the bar begins.
         let x = if crate::layout::mirrored(&self.st) { whole - x } else { x };
-        let to = drop_at([&others[0], &others[1], &others[2]], held, x, now, whole, GAP, bar.distance);
+        let to = drop_at([&others[0], &others[1], &others[2]], held, x, now, whole, gap(&self.st), margin(&self.st));
         if to != now {
             let after = to.1.checked_sub(1).map(|k| others[to.0][k].kind);
             self.set(|c| c.bar.move_to(i, Bar::ZONES[to.0], after));

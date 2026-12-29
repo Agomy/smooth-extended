@@ -7,7 +7,7 @@ use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
-use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Light, Shape};
 use smooth_core::color::Color;
 use smooth_core::config::Edge;
 use smooth_core::date::Date;
@@ -1351,6 +1351,14 @@ impl Surface {
     /// Put the light along the edge where the page wants it.
     pub fn light(&self, cx: &Cx) -> Result<()> {
         self.glass.glow(self.page.out.glow, cx.motion.follow(), cx.motion.content_in())
+    }
+    /// The song went on. Nothing has to be painted for that.
+    pub fn song(&mut self, cx: &Cx) -> Result<()> {
+        if let (Some(Light::Fill(v, ..)), Some(s)) = (&mut self.page.out.glow, cx.st.song()) {
+            *v = s;
+            return self.light(cx);
+        }
+        Ok(())
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {

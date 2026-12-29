@@ -40,6 +40,8 @@ struct Flow<'u, 'a, 'p> {
     c: Palette,
     /// How far it has got, and how thick the island is.
     x: f32,
+    /// Where it began.
+    from: f32,
     h: f32,
     down: bool,
 }
@@ -50,9 +52,9 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         let h = match i {
             Island::Pill if down => PILL_H,
             Island::Pill => pill_height(st, ctx.monitor),
-            _ => H,
+            _ => height(st),
         };
-        Flow { ui, sh, c: st.pal, x: 0.0, h, down }
+        Flow { ui, sh, c: st.pal, x: 0.0, from: 0.0, h, down }
     }
     fn size(&self) -> (f32, f32) {
         if self.down {
@@ -116,15 +118,23 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 /// How much of an upright bar the pill keeps, whatever it says and however large it is for that.
 pub fn pill_slot(st: &State, sh: &Shared) -> f32 {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H, down: true };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, from: 0.0, h: PILL_H, down: true };
     brief(&mut f, st, st.pill_rest());
     f.x.ceil()
 }
 /// How wide the pill is when it lies, also while it does not.
 pub fn pill_width(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H, down: false };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, from: 0.0, h: PILL_H, down: false };
     pill(&mut f, st, ctx);
     f.x.ceil()
+}
+/// How thick all but the pill are. In one piece they are all alike.
+pub fn height(st: &State) -> f32 {
+    if st.cfg.bar.joined() {
+        PILL_H
+    } else {
+        H
+    }
 }
 pub fn pill_height(st: &State, monitor: isize) -> f32 {
     match st.pill(monitor) {
@@ -137,7 +147,9 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let (sh, upright) = (ui.p.shared(), st.cfg.bar.edge.upright());
     if let Some(whole) = whole(st, i, ctx.monitor) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, super::radius(st, &What::Island(i), (a.w, a.h)), whole.1);
+        // In one piece with others it lights up from line to line. The glass cuts off what is outside of its own shape.
+        let round = if st.cfg.bar.joined() && a.h <= PILL_H { 0.0 } else { super::radius(st, &What::Island(i), (a.w, a.h)) };
+        let s = ui.spot(a, &whole.0, round, whole.1);
         let toast = st.toast.as_ref().filter(|_| i == Island::Pill && st.pill(ctx.monitor) == Pill::Toast);
         s.alt = toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar)));
         s.detail = detail(st, i, ctx.monitor);
@@ -160,7 +172,17 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow::new(Some(ui), sh, st, ctx, i), st, ctx, i);
+    // At a round end of a row there is more room than it needs, and it is in the middle of that.
+    let more = if st.cfg.bar.joined() && (i != Island::Pill || !st.pill_lies(ctx.monitor)) {
+        let along = |s| st.cfg.bar.edge.turn(s).0;
+        ((along(ui.p.size) - along(size(st, sh, ctx, i))) / 2.0).max(0.0)
+    } else {
+        0.0
+    };
+    let mut f = Flow::new(Some(ui), sh, st, ctx, i);
+    f.from = more;
+    f.x = more;
+    island(&mut f, st, ctx, i);
 }
 
 /// The meters, which need no new picture while what they say stays the same.
@@ -664,6 +686,9 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
+    // Round ends need room that straight ones do not.
+    let joined = st.cfg.bar.joined();
+    let beside = |f: &Flow, w: f32| if joined { 8.0 } else { (f.h - w) / 2.0 };
     let day = Date::of(st.now);
     match i {
         Island::Pill if f.down => return brief(f, st, st.pill(ctx.monitor)),
@@ -675,18 +700,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Gear => {
             // One small ring each. A number only once there is something to be done.
             for (n, d) in gear::shown(&st.gear, &st.cfg.gear.hidden).enumerate() {
-                f.gap(if n > 0 { 9.0 } else { (f.h - 24.0) / 2.0 });
+                f.gap(if n > 0 { 9.0 } else { beside(f, 24.0) });
                 f.add(24.0, |ui, r| battery_ring(ui, r, d, 11.0));
                 if d.charge.low() {
                     f.step(6.0);
                     f.sized(&charge(d), if d.charge.guessed { "≈ 18%" } else { "18%" }, 13.0, 600, c.text);
                 }
             }
-            f.gap(if f.x > 0.0 { (f.h - 24.0) / 2.0 } else { 0.0 });
+            f.gap(if f.x > f.from { beside(f, 24.0) } else { 0.0 });
             return;
         }
         Island::Status => {
-            f.gap(6.0);
+            let rim = if joined && !f.down { 1.0 } else { 6.0 };
+            f.gap(rim);
             let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 // The clickable area goes under what is drawn, so reserve it first.
@@ -696,7 +722,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(side);
                 let r = f.since(from, 4.0);
                 if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 16.0, act);
+                    let s = ui.spot(r, label, if joined { 11.0 } else { 16.0 }, act);
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
                     s.tip = tip;
@@ -766,9 +792,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             // All of a date in numbers is too long for an upright bar.
             let date = st.bar_date(if f.down && st.cfg.status.date != DateShows::Off { DateShows::Day } else { st.cfg.status.date });
             // With everything hidden there would be no island left to click on.
-            let clock = st.cfg.status.shows(Symbol::Clock) || date.is_empty() && f.x == 6.0;
+            let clock = st.cfg.status.shows(Symbol::Clock) || date.is_empty() && f.x == f.from + rim;
             if !clock && date.is_empty() {
-                f.gap(6.0);
+                f.gap(rim);
                 return;
             }
             let long = st.long_date(day) + &st.second(day).map_or(String::new(), |d| format!(" · {}", d.full));
@@ -797,7 +823,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 f.sized(&time, &like, 13.5, 600, c.text);
             });
-            f.gap(6.0);
+            f.gap(rim);
             // It stays by the clock until someone has looked.
             let len = f.x - from + if f.down { 6.0 } else { 20.0 };
             let way = match f.down {
@@ -820,6 +846,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     // A ring is as far from the round end as from the edges.
     let (before, after) = match form {
         _ if f.down => (8.0, 9.0),
+        _ if joined => (8.0, 9.0),
         Meters::Full => (10.0, 14.0),
         Meters::Compact if i != Island::Network => (8.0, 11.0),
         _ => (12.0, 12.0),
@@ -924,11 +951,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(tr("AI limits"), 12.5, 400, c.dim);
                 }
             }
-            let edge = (f.h - size) / 2.0;
+            let edge = beside(f, size);
             for (i, (p, windows)) in all.iter().enumerate() {
                 let ringed = !windows.is_empty();
                 match i {
-                    0 if quiet && ringed => f.x = edge,
+                    0 if quiet && ringed => f.x = f.from + edge,
                     0 => f.gap(if f.down { 3.0 } else { 0.0 }),
                     _ => f.gap(if quiet && ringed { 8.0 } else { 12.0 }),
                 }
@@ -1008,7 +1035,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
         }
         Island::Wallpaper => {
-            f.x = 5.0;
+            f.x = f.from + 5.0;
             let down = f.down;
             f.add(if down { 30.0 } else { 74.0 }, |ui, r| {
                 let r = if down { r.inset(5.0, 0.0) } else { r.inset(0.0, 5.0) };
@@ -1306,7 +1333,7 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
     let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {
-        let mut below = Flow { ui: None, sh: f.sh, c: f.c, x: 0.0, h: f.h, down: false };
+        let mut below = Flow { ui: None, sh: f.sh, c: f.c, x: 0.0, from: 0.0, h: f.h, down: false };
         says(&mut below, st, ctx, st.pill_below(ctx.monitor), 0.0);
         below.x.ceil()
     } else {
@@ -1369,14 +1396,9 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Media => {
             let Some(t) = &st.track else { return };
-            if st.cfg.pill.progress && t.duration > 0.0 {
-                f.add(0.0, |ui, _| {
-                    // Along the straight part of the edge.
-                    let a = ui.p.area();
-                    let line = rect(a.h / 2.0, a.h - 4.5, a.w - a.h, 2.0);
-                    ui.p.fill(line, 1.0, c.track);
-                    ui.p.fill(ui.fixed(rect(line.x, line.y, (line.w * (t.now() / t.duration) as f32).max(2.0), line.h), line), 1.0, music_color(st));
-                });
+            if let Some(ui) = &mut f.ui {
+                // A song runs from left to right in every language.
+                ui.out.glow = st.song().map(|s| Light::Fill(s, music_color(st), Way::Right));
             }
             f.gap(8.0);
             f.add(30.0, |ui, r| {
@@ -1430,7 +1452,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                     }
                 });
             }
-            f.x = keys.width;
+            f.x = f.from + keys.width;
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
@@ -1637,13 +1659,8 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
             });
-            if st.cfg.pill.progress && t.duration > 0.0 {
-                f.gap(5.0);
-                f.add(2.0, |ui, r| {
-                    let r = r.center(26.0, 2.0);
-                    ui.p.fill(r, 1.0, c.track);
-                    ui.p.fill(ui.fixed(rect(r.x, r.y, (r.w * (t.now() / t.duration) as f32).max(2.0), r.h), r), 1.0, music_color(st));
-                });
+            if let Some(ui) = &mut f.ui {
+                ui.out.glow = st.song().map(|s| Light::Fill(s, music_color(st), Way::Down));
             }
             f.gap(6.0);
             f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));

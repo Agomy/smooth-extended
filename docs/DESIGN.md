@@ -296,6 +296,15 @@ A bar can lie on one strip of glass from side to side, always or while a window 
 reserved, so no line of the desktop shows between it and a maximised window. The islands on it give up glass, shadow and rim of their own
 (`Glass::bare`) and move to the middle of the strip; a panel that grows out of one has them back while it is open. Next to something full screen
 there is no strip, and without the setting it is not even built.
+
+That strip is for the *pills*. In the other two forms (`bar.form`) the islands of a row touch, and lie on a plate: a larger `Glass` without content
+that is as long as the row and round at its ends (*joined*), or as long as the edge of the screen and right at it (*full*). The islands stay what
+they are, with their own content, clicks and springs, but are bare, with a thin seam between two of them. An island gets its glass back while it is
+dragged, while it is deeper than the row (the pill for a notification, any island as a panel), and when the pill comes out alone. The plate goes on
+behind all that. What grows out of a row that lies *stands* on it (`Glass::stand`): its corners there are straight, except at a round end of the
+plate. Plates and islands ride on carriers that all move alike, so the bar leaves as one piece.
+
+How far a song is shows as light around the pill, `Light::Fill`. In a row it lies along two edges only, since the others belong to the neighbours.
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 
