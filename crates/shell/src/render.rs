@@ -85,16 +85,26 @@ pub fn run(args: &[String]) -> Result<()> {
             let picture = |f: &str| val(f).and_then(|p| os::image::load(p, 512).ok()).map(|p| Bitmap::new(p.w, p.h, p.bgra));
             let mut icons = std::collections::HashMap::from([("Notes".to_string(), picture("icon"))]);
             icons.insert(format!("{}{}", crate::icons::FACE, val("face").unwrap_or("")), picture("face"));
+            // `icon:Mail=mail.png` for another app that only exists here.
+            for (app, _) in args.iter().filter_map(|a| a.strip_prefix("icon:")?.split_once('=')) {
+                icons.insert(app.into(), picture(&format!("icon:{app}")));
+            }
             let staged = || {
                 let mut st = demo(!has("light"), None, val("accent").and_then(Color::parse));
+                if val("icon").is_some() {
+                    st.notes[1].aumid = "Notes".into();
+                }
                 st.notes[0].face = val("face").map(|f| smooth_core::toast::Face { path: f.into(), round: true });
                 if let Some(p) = val("cover").and_then(|p| os::image::load(p, 640).ok()) {
                     let tint = smooth_core::color::accent(&p.rgba());
                     st.cover = Some((Arc::new(p.clone()), Bitmap::new(p.w, p.h, p.bgra), tint));
                 }
+                for change in args.iter().filter_map(|a| a.strip_prefix("set=")) {
+                    st.cfg = st.cfg.with(change).unwrap_or(st.cfg);
+                }
                 st
             };
-            return layers(&gfx, staged, icons, &dir, &names, scale);
+            return layers(&gfx, staged, icons, &dir, &names, (scale, screen));
         }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
@@ -125,6 +135,22 @@ pub fn run(args: &[String]) -> Result<()> {
     }
 }
 
+/// What the other players have on, with a cover in colours of its own.
+fn song(st: &mut State, n: usize) {
+    let (title, artist, at, [r, g, b]) = match n {
+        1 => ("Paper Boats", "Lena Holm", 61.0, [70.0, 190.0, 235.0]),
+        2 => ("Slow Orbit", "Kite Club", 142.0, [225.0, 90.0, 190.0]),
+        _ => return,
+    };
+    let near = |x: u32, y: u32| 1.0 - ((x as f32 - 34.0).hypot(y as f32 - 58.0) / 70.0).min(1.0);
+    let px = (0..96 * 96u32).flat_map(|i| [b, g, r].map(|c| (c * (0.45 + 0.55 * near(i % 96, i / 96))) as u8).into_iter().chain([255])).collect();
+    let cover = Arc::new(Pixels { w: 96, h: 96, bgra: px });
+    st.cover = Some((cover.clone(), Bitmap::new(96, 96, cover.bgra.clone()), smooth_core::color::accent(&cover.rgba())));
+    if let Some(t) = &mut st.track {
+        (t.title, t.artist, t.position, t.cover) = (title.into(), artist.into(), at, Some(cover));
+        (t.app, t.source) = (["MSEdge", "Media Player", "Podcasts"][n].into(), t.source.map(|_| n));
+    }
+}
 /// Words made up for the picture.
 fn sing(st: &mut State) {
     let words = ["Lamps along the harbour", "Swaying in the rain", "", "Somebody is humming", "Waiting for a train", "All the windows glowing", "Someone waves goodbye"];
@@ -168,6 +194,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         // Two programs have sent something nobody has looked at.
         "bar-unread" => {
             st.seen = Default::default();
+            return Some(vec![]);
+        }
+        // A song in the pill, and nothing that takes its place.
+        "bar-music" => {
+            st.code = None;
             return Some(vec![]);
         }
         // Three players, one behind the other.
@@ -706,8 +737,16 @@ fn copy(st: &mut State) {
 }
 
 /// The parts of views, each in a file of its own and without the glass, for putting them together elsewhere.
-/// `layers.json` says where everything goes. A view can have a value: `pill-volume:0.4`, `search:timer 10`.
-fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::HashMap<String, Option<Rc<Bitmap>>>, dir: &std::path::Path, names: &[&String], scale: f32) -> Result<()> {
+/// `layers.json` says where everything goes. A view can have a value: `pill-volume:0.4`, `search:timer 10`, `player-deck:1` for
+/// the second player, `bar-music:note1` for the bar while the second message comes in.
+fn layers(
+    gfx: &Rc<Gfx>,
+    demo: impl Fn() -> State,
+    mut icons: std::collections::HashMap<String, Option<Rc<Bitmap>>>,
+    dir: &std::path::Path,
+    names: &[&String],
+    (scale, screen): (f32, (f32, f32)),
+) -> Result<()> {
     let _ = std::fs::create_dir_all(dir);
     let sh = &gfx.shared;
     let four = |r: Rect| serde_json::json!([r.x, r.y, r.w, r.h]);
@@ -724,6 +763,11 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
         match (name, number) {
             ("pill-volume", Some(v)) => st.sound.volume = v,
             ("pill-timer", Some(v)) => st.timer = Some(Timer { total: 600, ends: Instant::now(), paused: None, focus: false }).map(|t| Timer { ends: t.ends + Duration::from_secs_f32(v), ..t }),
+            ("bar-music" | "player-deck", Some(v)) => song(&mut st, v as usize),
+            ("bar-music", None) => {
+                let n = value.strip_prefix("note").and_then(|n| n.parse::<usize>().ok()).and_then(|n| st.notes.get(n));
+                st.toast = n.map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            }
             ("switcher", Some(v)) => {
                 st.selected = v as usize;
                 st.switch.truncate(6);
@@ -735,10 +779,16 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
             }
             _ => {}
         }
-        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
         let whole = list.is_empty();
         let parts: Vec<(What, Rect)> = if whole {
-            layout::islands(&st, sh, &mut ctx, None).into_iter().map(|(i, r)| (What::Island(i), r)).collect()
+            let mut row = layout::islands(&st, sh, &mut ctx, None);
+            if name == "crowd-spread" {
+                row = layout::spread(&st, sh, &mut ctx, &row);
+            }
+            let plates: Vec<_> = layout::plates(&st, sh, &ctx, &row).into_iter().map(|p| four(p.1)).collect();
+            all.insert(format!("glass/{full}"), plates.into());
+            row.into_iter().map(|(i, r)| (What::Island(i), r)).collect()
         } else {
             let s = views::size(&st, sh, ctx, &list[0]);
             vec![(list[0].clone(), rect(0.0, 0.0, s.0, s.1))]
@@ -770,9 +820,6 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                         p.inner(rect(a.x, a.y, a.w, h), |p| views::day(&mut Ui::new(p, &st, ctx)));
                         p.unclip();
                     }
-                    if let Some(d) = out.deck {
-                        p.inner(rect(0.0, 0.0, r.w, r.h), |p| views::front(&mut Ui::new(p, &st, ctx), &what, d));
-                    }
                 })?;
                 os::image::save_png(&dir.join(file("")), &Pixels { w, h, bgra })?;
                 for k in st.wanted.borrow_mut().drain() {
@@ -787,11 +834,20 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 os::image::save_png(&dir.join(&name), &Pixels { w, h, bgra })?;
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
+            if let Some(d) = out.deck {
+                let (f, k) = (d.front, scale * 1.5);
+                let (w, h) = ((f.w * k).ceil() as u32, (f.h * k).ceil() as u32);
+                let bgra = gfx.offscreen(w, h, k, |p| p.inner(rect(-f.x, -f.y, r.w, r.h), |p| views::front(&mut Ui::new(p, &st, ctx), &what, d)))?;
+                let name = file("-front");
+                os::image::save_png(&dir.join(&name), &Pixels { w, h, bgra })?;
+                sprites.push(serde_json::json!({ "key": "front", "at": four(f), "file": name }));
+            }
             let view = serde_json::json!({
                 "file": file(""), "at": four(r), "radius": views::radius(&st, &what, (r.w, r.h)), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
+                "glow": out.glow.map(|g| g.gradient(r.w).map(|(at, c)| (at, [c.r, c.g, c.b, c.a]))),
                 "windows": out.thumbs.iter().map(|(h, r)| serde_json::json!({ "id": h, "at": four(*r) })).collect::<Vec<_>>(),
                 "spots": out.spots.iter().map(|s| serde_json::json!({ "name": s.label, "at": four(s.r) })).collect::<Vec<_>>(),
             });
