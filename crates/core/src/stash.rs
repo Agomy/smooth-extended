@@ -471,6 +471,8 @@ mod tests {
     }
     #[test]
     fn finds() {
+        // It looks for words of the language in use.
+        let _g = crate::i18n::tests::alone();
         let mut s = Stash::default();
         s.push(text("Zażółć gęślą jaźń"), 1, None);
         s.push(image(1), 2, Some(SHOT));
