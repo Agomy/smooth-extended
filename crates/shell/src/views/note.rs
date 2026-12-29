@@ -4,6 +4,7 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, TextStyle};
 use smooth_core::color::Color;
+use smooth_core::config::Island;
 use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
 
@@ -23,6 +24,7 @@ pub fn whole(t: &Toast) -> (String, Act) {
         To::File(p) if smooth_core::downloads::starts_something(p) => Act::Reveal(p.clone()),
         To::File(p) => Act::Url(p.clone()),
         To::Update => Act::Open(What::Update),
+        To::Gear => Act::Open(What::Widget(Island::Gear)),
     };
     (pair(t.note.whole_sender(), format!("{}. {}", t.note.title, t.note.body)), act)
 }

@@ -1,6 +1,6 @@
 //! The dashboard: everything that is measured, side by side, with its last minutes.
 use super::bar::*;
-use super::widgets::{access_note, disk, flow, parts_bar, room, title, top, LISTED, PAD};
+use super::widgets::{access_note, days, disk, drain, flow, lasts, parts_bar, room, title, top, LISTED, PAD};
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
@@ -11,7 +11,7 @@ use smooth_core::{rect, Rect};
 use smooth_platform::stats::{By, Disk, Gpu, Stats};
 
 /// The parts, in the order of `smooth_core::dash::arrange`.
-pub const PARTS: [Island; 5] = [Island::Cpu, Island::Gpu, Island::Memory, Island::Disk, Island::Network];
+pub const PARTS: [Island; 6] = [Island::Cpu, Island::Gpu, Island::Memory, Island::Disk, Island::Network, Island::Gear];
 pub const LISTS: [By; 5] = [By::Cpu, By::Gpu, By::Memory, By::Disk, By::Network];
 /// The line below a curve that says how far back it goes.
 const AXIS: f32 = 17.0;
@@ -183,6 +183,24 @@ pub fn draw(ui: &mut Ui, i: Island) {
             both(ui, q, true, 65536.0, |s| Some((s.down, s.up)));
             if s.net_programs {
                 top(ui, a, By::Network, room(a.h, By::Network, LISTED));
+            }
+        }
+        Island::Gear => {
+            title(ui, &mut a, tr("Devices"), &days());
+            // Two have room, so those that need it first.
+            let mut all: Vec<_> = smooth_core::gear::shown(&st.gear, &st.cfg.gear.hidden).collect();
+            all.sort_by_key(|d| d.charge.percent.unwrap_or(100));
+            all.truncate(2);
+            for (r, d) in a.columns(all.len().max(1), 8.0).into_iter().zip(all) {
+                ui.card(r);
+                let mut q = r.inset(12.0, 7.0);
+                let mut t = q.cut_top(18.0);
+                let says = charge(d);
+                ui.right(&says, t.cut_right(ui.p.measure(&says, 13.0, 600) + 2.0), 13.0, 600, c.text);
+                t.cut_right(6.0);
+                ui.text(&d.name, t, 12.5, 400, c.text);
+                ui.text(&lasts(st, d).unwrap_or_else(|| tr("Charging").into()), q.cut_bottom(16.0), 11.5, 400, c.dim);
+                drain(ui, q.inset(0.0, 5.0), d);
             }
         }
         _ => {}

@@ -53,6 +53,8 @@ pub mod topic {
     pub const KEYBOARD: u32 = 1 << 28;
     /// Another second on the clock of the bar.
     pub const SECOND: u32 = 1 << 29;
+    /// The batteries of the devices.
+    pub const GEAR: u32 = 1 << 31;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -109,6 +111,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
+        What::Island(I::Gear) | What::Widget(I::Gear) | What::Dash(I::Gear) => GEAR,
         What::Widget(_) => VIEW,
         What::Dash(_) => STATS | ICONS,
         What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,

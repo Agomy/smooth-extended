@@ -224,6 +224,7 @@ pub enum Island {
     Github,
     ScreenTime,
     Wallpaper,
+    Gear,
     Tray,
     Desktops,
     ShowDesktop,
@@ -243,6 +244,7 @@ impl Island {
         Island::Github,
         Island::ScreenTime,
         Island::Wallpaper,
+        Island::Gear,
         Island::Tray,
         Island::Desktops,
         Island::ShowDesktop,
@@ -331,6 +333,7 @@ pub struct Config {
     pub alerts: Alerts,
     pub games: Games,
     pub dashboard: Dashboard,
+    pub gear: Gear,
     pub feeds: Feeds,
     pub ai: Ai,
     pub tools: Tools,
@@ -1047,6 +1050,16 @@ pub struct Dashboard {
     pub again: bool,
 }
 
+/// The devices with a battery of their own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gear {
+    /// Names of those that stay off the bar.
+    pub hidden: Vec<String>,
+    /// Say when a battery is low.
+    pub warn: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
@@ -1313,6 +1326,11 @@ impl Default for Games {
         Self { step_aside: true, exes: vec![] }
     }
 }
+impl Default for Gear {
+    fn default() -> Self {
+        Self { hidden: vec![], warn: true }
+    }
+}
 impl Default for Feeds {
     fn default() -> Self {
         Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS }
@@ -1392,6 +1410,7 @@ impl Config {
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             dashboard: section(&t, "dashboard"),
+            gear: section(&t, "gear"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             tools: section(&t, "tools"),

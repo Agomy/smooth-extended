@@ -327,6 +327,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Gear => tr("Devices"),
         Island::ShowDesktop => tr("Show desktop"),
     }
 }
@@ -392,6 +393,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.gpu",
             "bar.card",
             "bar.desktops",
+            "gear.warn",
             "bar.tray_arrow",
             "status.seconds",
             "status.date",
@@ -774,6 +776,9 @@ fn islands(l: &mut List) {
                 };
                 l.select(tr("Drive"), "", &name, widest, Menu::Drive);
             }
+        }
+        if i == Island::Gear && now.is_some() {
+            l.button(tr("Devices"), tr("On the bar while one with a battery is connected"), tr("Choose"), Act::Open(What::Widget(i)));
         }
         if i == Island::Network && now.is_some() {
             // Its name is known from the menu, and before that from measuring it.
@@ -1442,6 +1447,7 @@ mod tests {
             "games.exes",
             "dashboard.open",
             "dashboard.screen",
+            "gear.hidden",
             "bar.pins",
             "bar.start_pins",
             "bar.hidden_apps",

@@ -489,6 +489,8 @@ pub enum To {
     /// A file that was downloaded.
     File(String),
     Update,
+    /// The devices with a battery.
+    Gear,
     /// A timer that is over; whether it was one to focus.
     Timer(bool),
     /// Something in the calendar, with the address if it is a video call.
@@ -716,6 +718,10 @@ pub struct State {
     /// The load of the graphics card that is shown.
     pub gpu: smooth_core::gpu::Past,
     pub traffic: VecDeque<(f32, f32)>,
+    /// The devices with a battery that are there.
+    pub gear: Vec<smooth_core::gear::Device>,
+    /// Their batteries in the last days.
+    pub drain: smooth_core::drain::History,
     /// Those to choose from, as they were when somebody last wanted to.
     pub adapters: Vec<os::stats::Adapter>,
     /// The programs that take the most of something, for the panels that are open.
@@ -968,6 +974,8 @@ impl State {
             stash: Default::default(),
             screen: Default::default(),
             habits: Default::default(),
+            gear: vec![],
+            drain: Default::default(),
             accounts: vec![],
             found: Default::default(),
             github: vec![],

@@ -11,7 +11,7 @@ use smooth_compose::parts::Lens;
 use smooth_compose::{Bitmap, Gfx, GlassStyle, Layer};
 use smooth_core::color::Color;
 use smooth_core::config::{Edge, Island};
-use smooth_core::{dash, rect, Rect};
+use smooth_core::{dash, gear, rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::util::{self, Monitor};
 use std::rc::Rc;
@@ -114,7 +114,7 @@ impl Dash {
     pub fn refresh(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
         let mut parts = std::mem::take(&mut self.parts);
         let first = parts.is_empty();
-        let places = dash::arrange(self.ctx.w, self.ctx.h, false);
+        let places = dash::arrange(self.ctx.w, self.ctx.h, gear::shown(&st.gear, &st.cfg.gear.hidden).next().is_some());
         // The last device with a battery may be gone.
         for (_, s) in parts.split_off(parts.len().min(places.len())) {
             self.root.Children()?.Remove(&s.glass.root)?;

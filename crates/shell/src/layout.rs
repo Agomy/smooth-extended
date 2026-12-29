@@ -48,7 +48,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     };
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { long(*ctx, *i) } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0);
     // A panel that grows out of the pill brings it back while it is open.
     if (st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) || tells_beside(st, ctx.monitor) {
         items.retain(|i| i.kind != Island::Pill);
@@ -159,7 +159,7 @@ pub fn anchored(what: &What, from: Rect, places: &[(Island, Rect)]) -> Rect {
 /// Islands that are switched on and find no room on a screen.
 pub fn no_room(st: &State, sh: &Shared, mut ctx: Ctx) -> Vec<Island> {
     let there = islands(st, sh, &mut ctx, None);
-    let empty = |i: Island| i == Island::Tray && st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
+    let empty = |i: Island| matches!(i, Island::Tray | Island::Gear) && st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
     st.islands_on(ctx.monitor).filter(|i| !empty(*i) && !there.iter().any(|t| t.0 == *i)).collect()
 }
 /// Where along the bar a pill of that length goes when it comes out without the others: into the middle, or to its end.
@@ -679,6 +679,29 @@ mod tests {
             assert_eq!(told[..rest.len()], rest[..]);
             let pill = told.last().unwrap();
             assert!(pill.0 == Island::Pill && on_screen(ctx, pill.1) && rest.iter().all(|o| apart(o.1, pill.1)), "{told:?}");
+        }
+    }
+    #[test]
+    fn devices_only_take_space_while_one_is_there_and_wanted() {
+        use smooth_core::gear::{Charge, Device};
+        let sh = shared();
+        for edge in [Edge::Bottom, Edge::Left] {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.edge = edge;
+            let without = islands(&st, &sh, &mut ctx, None);
+            st.cfg.bar.order.insert(0, Island::Gear);
+            assert_eq!(islands(&st, &sh, &mut ctx, None), without);
+            assert!(!no_room(&st, &sh, ctx).contains(&Island::Gear), "it is not there for another reason");
+            let level = |p| Charge { percent: Some(p), ..Default::default() };
+            st.gear = vec![Device { name: "Mouse".into(), charge: level(68), ..Default::default() }];
+            let long = |st: &State| edge.turn(bar::size(st, &sh, ctx, Island::Gear)).0;
+            let w = long(&st);
+            assert_eq!(w, bar::H, "a circle");
+            assert!(islands(&st, &sh, &mut ctx.clone(), None).iter().any(|i| i.0 == Island::Gear));
+            st.gear[0].charge = level(12);
+            assert!(long(&st) > w, "now it says how much is left");
+            st.cfg.gear.hidden = vec!["Mouse".into()];
+            assert_eq!(islands(&st, &sh, &mut ctx, None), without);
         }
     }
     #[test]

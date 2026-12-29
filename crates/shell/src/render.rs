@@ -13,6 +13,7 @@ use smooth_core::config::{Agents, AppsAs, AtRest, Backing, Config, Edge, Engine,
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Day, Hour, Sky, Town, Weather};
+use smooth_core::gear::{Charge, Device, Kind as Gear};
 use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
 use smooth_core::layout::Seat;
@@ -145,6 +146,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
+        // Every state a battery can be in.
+        "gear" => {
+            let charge = |percent, charging| Charge { percent, charging, guessed: false };
+            let dev = |name: &str, kind, charge| Device { name: name.into(), kind, charge, bluetooth: false };
+            st.gear.push(dev("G915", Gear::Keyboard, charge(Some(16), false)));
+            st.gear.push(dev("Controller", Gear::Gamepad, charge(Some(7), false)));
+            st.gear.push(dev("MX Master 3S", Gear::Mouse, charge(Some(45), true)));
+            st.gear.push(dev("PRO X", Gear::Headset, Charge { guessed: true, ..charge(None, true) }));
+            st.cfg.bar.order.insert(0, Island::Gear);
+            return Some(vec![]);
+        }
         "bar-squares" => {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
@@ -878,7 +890,7 @@ fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<
     let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale };
     let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
         p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
-        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h, false)) {
+        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h, !st.gear.is_empty())) {
             let r = rect(if st.rtl { ctx.w - r.right() } else { r.x }, r.y, r.w, r.h);
             glass(p, st, r, views::radius(st, &What::Dash(i), (r.w, r.h)));
             view(p, st, ctx, &What::Dash(i), r, 0.0);
@@ -1162,6 +1174,24 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             (p.traffic, p.read, p.written, p.full) = (v * 2.2e5, v * 3.1e7, v * 1.4e6, (n == 1) as usize);
         }
         st.lists.entry(by).or_default().set(list);
+    }
+    let charge = |p, guessed| Charge { percent: Some(p), charging: false, guessed };
+    st.gear = vec![
+        Device { name: "G502 X PLUS".into(), kind: Gear::Mouse, charge: charge(68, false), bluetooth: false },
+        Device { name: "G733".into(), kind: Gear::Headset, charge: charge(76, true), bluetooth: false },
+        Device { name: "Ear (2)".into(), kind: Gear::Earbuds, charge: charge(70, false), bluetooth: true },
+    ];
+    st.cfg.gear.hidden = vec!["Ear (2)".into()];
+    // A week of evenings. The mouse is charged once, the headset every third day.
+    let now = os::util::now();
+    for i in (0..7 * 24 * 30).rev() {
+        let (at, day, hour) = (now - i * 120, i as f32 / 720.0, (i / 30) % 24);
+        let mut d = st.gear[..2].to_vec();
+        d[0].charge.percent = Some(if day > 4.7 { 34.0 + (day - 4.7) * 8.0 } else { 68.0 + day * 6.8 } as u8);
+        let night = [76.0, 88.0, 28.0, 40.0, 52.0, 64.0, 76.0][(i / 720) as usize];
+        d[1].charge.percent = Some((night + (i % 720) as f32 / 150.0 * 12.0).min(100.0) as u8);
+        d.truncate(if hour < 5 { 2 } else { 1 });
+        st.drain.look(&d, at);
     }
     st.processor = "Example 9 5950X".into();
     st.stats.cores = st.cores.iter().filter_map(|c| c.back().copied()).collect();

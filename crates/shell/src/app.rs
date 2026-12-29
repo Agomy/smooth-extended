@@ -40,6 +40,15 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+fn gear_pause(silent: u32) -> Duration {
+    Duration::from_secs(smooth_core::gear::pause(silent))
+}
+/// Whether the devices are asked for their batteries: for the bar as long as one is there, `beside` a game too, and for a
+/// panel that shows them.
+fn asks_devices(awake: bool, beside: bool, on_bar: bool, opened: bool) -> bool {
+    awake && (opened || on_bar && beside)
+}
+
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
 fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
@@ -74,6 +83,8 @@ pub enum Tick {
     /// The next second on the clock of the bar.
     Clock,
     Stats,
+    /// How full are the batteries of the devices?
+    Gear,
     /// Something the pill shows has run out.
     Pill,
     /// The pause was more than the gap between two songs.
@@ -183,6 +194,7 @@ const OWN: &str = "events.json";
 const STASH: &str = "stash.json";
 const SCREEN: &str = "screen.json";
 const HABITS: &str = "habits.json";
+const DRAIN: &str = "batteries.json";
 
 /// Where the agents of a program come from.
 #[derive(Default)]
@@ -205,6 +217,7 @@ pub struct Unsaved {
     pub stash: bool,
     pub screen: bool,
     pub habits: bool,
+    pub drain: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -241,6 +254,7 @@ pub struct Services {
     pub audio: Sender<audio::Cmd>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
+    pub gear: Sender<()>,
     /// While something needs them.
     pub notes: Option<Sender<notify::Cmd>>,
     /// The same for the numbers on the icons.
@@ -421,6 +435,11 @@ pub struct App {
     /// When the settings file was written that we know.
     config_at: Option<SystemTime>,
     devices: Devices,
+    /// When the batteries of the devices were read, and which are known to be low.
+    gear_at: Option<Instant>,
+    gear_low: smooth_core::gear::Watch,
+    /// How often in a row one of them has said nothing.
+    gear_silent: u32,
     /// About updates, from one run to the next.
     memory: Memory,
     /// The pins the order of the apps was made for.
@@ -468,6 +487,7 @@ impl App {
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
+        st.drain = store::load(&file(DRAIN));
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -478,6 +498,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net), link.post(|()| Msg::Device)),
+            gear: os::gear::start(link.post(Msg::Gear)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             badges: st.cfg.bar.badges.then(|| badges::start(link.post(Msg::Numbers))),
             keyboard: None,
@@ -585,6 +606,9 @@ impl App {
             apps_again: vec![],
             config_at,
             devices: Devices { watched: false, fresh: false, next: Instant::now() },
+            gear_at: None,
+            gear_low: Default::default(),
+            gear_silent: 0,
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
@@ -843,6 +867,14 @@ impl App {
                 let _ = self.to.stats.send(None);
             }
         }
+        // A look every two minutes costs a game nothing, and what the other screens show would be wrong for hours.
+        let beside = self.screens.iter().any(|s| s.side == Side::Here);
+        if !asks_devices(self.visible, beside, self.st.cfg.bar.zone(Island::Gear).is_some(), self.dash_seen() || widget == Some(Island::Gear)) {
+            self.cancel(Tick::Gear);
+            self.gear_silent = 0;
+        } else if !self.waiting(Tick::Gear) {
+            self.at(Tick::Gear, self.gear_at.map_or_else(Instant::now, |t| t + gear_pause(0)));
+        }
         if !(self.st.cfg.status.seconds && self.st.cfg.status.shows(Symbol::Clock) && self.shows(|i| i == Island::Status)) {
             self.cancel(Tick::Clock);
         } else if !self.waiting(Tick::Clock) {
@@ -967,6 +999,13 @@ impl App {
                 }
                 let song = self.progress() || self.music_card();
                 self.dirty |= topic::TIMER | if song { topic::MEDIA } else { 0 };
+            }
+            // As long as nobody touches anything, a mouse that sleeps goes on sleeping.
+            Tick::Gear if self.gear_silent > 0 && self.gear_at.is_some_and(|t| util::idle_seconds() as u64 >= t.elapsed().as_secs()) => self.at(Tick::Gear, Instant::now() + gear_pause(1)),
+            Tick::Gear => {
+                self.gear_at = Some(Instant::now());
+                let _ = self.to.gear.send(());
+                self.at(Tick::Gear, Instant::now() + gear_pause(0));
             }
             Tick::Stats => {
                 self.looks = self.looks.saturating_add(1);
@@ -1285,6 +1324,12 @@ impl App {
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
+            // Whatever it was takes a moment to answer. Nobody asks if `demand` finds no use for it.
+            Ev::Devices if self.waiting(Tick::Gear) => {
+                self.gear_silent = 0;
+                self.after(Tick::Gear, 2000)
+            }
+            Ev::Devices => {}
             Ev::Plugged => self.after(Tick::Drives, 500),
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
@@ -1675,6 +1720,23 @@ impl App {
                 if self.tells_brightness() {
                     self.brightness_shown(v);
                 }
+            }
+            Msg::Gear(v) => {
+                let new = st.drain.look(&v.devices, util::now());
+                if st.gear != v.devices {
+                    st.gear = v.devices;
+                    self.dirty |= topic::GEAR;
+                }
+                if new {
+                    self.unsaved.drain = true;
+                    self.dirty |= topic::GEAR;
+                    self.after(Tick::Save, 60_000);
+                }
+                self.gear_silent = if v.silent { self.gear_silent + 1 } else { 0 };
+                if v.silent && self.waiting(Tick::Gear) {
+                    self.at(Tick::Gear, Instant::now() + gear_pause(self.gear_silent));
+                }
+                self.mind_gear();
             }
             Msg::Net(mut n) => {
                 if n.switched != self.switched {
@@ -2905,6 +2967,7 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Weather => self.st.forecast = 0,
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
+            What::Widget(Island::Gear) => self.later(Tick::Gear, 0),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
@@ -3219,6 +3282,28 @@ impl App {
         self.st.told_on = self.teller();
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
+    }
+    /// The pointer is at the bar, so the mouse is awake: if it was silent, now it answers.
+    pub fn wake_gear(&mut self) {
+        if self.gear_silent > 0 && self.waiting(Tick::Gear) && self.gear_at.is_some_and(|t| t.elapsed() > gear_pause(1)) {
+            self.after(Tick::Gear, 0);
+        }
+    }
+    /// Say which batteries are low, unless nobody wants to hear anything now. Then it is said later.
+    fn mind_gear(&mut self) {
+        if !self.st.cfg.gear.warn || self.quiet() {
+            return;
+        }
+        let low = self.gear_low.look(self.st.gear.iter());
+        if low.is_empty() {
+            return;
+        }
+        let all = |f: fn(&smooth_core::gear::Device) -> String| low.iter().map(|d| f(d)).collect::<Vec<_>>().join(smooth_core::i18n::comma());
+        let (names, levels) = (all(|d| d.name.clone()), all(crate::views::bar::charge));
+        self.say(&names, &tr("Battery low: {}").replace("{}", &levels));
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::Gear;
+        }
     }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
     fn tray_in_panel(&self) -> bool {
@@ -3761,6 +3846,9 @@ impl App {
         if u.habits {
             ok &= to.save(file(HABITS), &st.habits).is_ok();
         }
+        if u.drain {
+            ok &= to.save(file(DRAIN), &st.drain).is_ok();
+        }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.
             self.unsaved = u;
@@ -3777,6 +3865,7 @@ impl App {
             Some(STASH) => u.stash = true,
             Some(SCREEN) => u.screen = true,
             Some(HABITS) => u.habits = true,
+            Some(DRAIN) => u.drain = true,
             _ => return,
         }
         self.after(Tick::Save, 30_000);
@@ -3796,6 +3885,8 @@ impl App {
         // From now on nobody is told that this copy is running, so another one can take its place.
         win::destroy(self.host);
         self.screen_time();
+        // How long the last level has lasted is only written with the next one, or now.
+        self.unsaved.drain |= !self.st.gear.is_empty();
         self.save_now();
         audio::stop_listening();
         keys::stop();
@@ -3858,6 +3949,13 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn batteries_go_on_beside_a_game() {
+        assert!(asks_devices(true, true, true, false), "on another screen");
+        assert!(!asks_devices(true, false, true, false), "nobody can see it");
+        assert!(asks_devices(true, false, false, true), "in a panel or on the dashboard");
+        assert!(!asks_devices(false, true, true, true) && !asks_devices(true, true, false, false));
+    }
 
     #[test]
     fn a_bar_next_to_a_game_is_still_measured() {

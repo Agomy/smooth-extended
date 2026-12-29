@@ -9,6 +9,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, AtRest, Bar, Count, DateShows, Desks, Detail, DiskShows, Edge, GpuShows, Island, Marks, Meters, Percentage, Several, Showing, StartButton, Status, Symbol};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
+use smooth_core::gear::{self, Device};
 use smooth_core::i18n::{comma, pair, plural, span, tr};
 use smooth_core::stash::StashKind;
 use smooth_core::usage::{seats, Plan, Window};
@@ -147,6 +148,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             // A number alone says neither which limit it is nor whether that much is used or left.
             Island::Ai => Some(s.detail.clone()).filter(|d| !d.is_empty()),
+            Island::Gear => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             // What was left out, and which number it is.
             i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
@@ -225,6 +227,7 @@ fn detail(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Gear => gear::shown(&st.gear, &st.cfg.gear.hidden).map(|d| format!("{} {}", d.name, charge(d))).collect::<Vec<_>>().join(comma()),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
@@ -259,6 +262,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Gear => w("Devices"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -358,6 +362,44 @@ pub fn curve(ui: &Ui, r: Rect, loads: &std::collections::VecDeque<f32>, n: usize
     let last = loads.back().copied().unwrap_or(0.0);
     let all: Vec<f32> = std::iter::repeat_n(0.0, n.saturating_sub(loads.len())).chain(loads.iter().skip(loads.len().saturating_sub(n)).copied()).collect();
     ui.p.chart(r, &all, width, load_color(&ui.c, last), true);
+}
+
+/// How full a battery is, in words.
+pub fn charge(d: &Device) -> String {
+    match d.charge.percent {
+        Some(p) if d.charge.guessed => format!("≈ {}", smooth_core::i18n::percent(p)),
+        Some(p) => smooth_core::i18n::percent(p),
+        None => tr("Charging").into(),
+    }
+}
+/// A device in a ring that shows how full its battery is.
+pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
+    let c = ui.c;
+    let k = radius / 11.0;
+    let glyph = match d.kind {
+        gear::Kind::Mouse => g::MOUSE,
+        gear::Kind::Keyboard => g::KEYBOARD,
+        gear::Kind::Headset => g::HEADPHONES,
+        gear::Kind::Earbuds => g::EARBUDS,
+        gear::Kind::Gamepad => g::GAMEPAD,
+        gear::Kind::Speaker => g::SPEAKER,
+        gear::Kind::Phone => g::PHONE,
+        gear::Kind::Other => g::BATTERY[5],
+    };
+    let b = d.charge;
+    let col = match b.percent {
+        _ if b.charging => c.good,
+        Some(p) if p < gear::EMPTY => c.bad,
+        Some(p) if p < gear::LOW => c.warn,
+        _ => c.accent,
+    };
+    ui.p.ring(r.cx(), r.cy(), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
+    ui.p.icon(glyph, r, 11.0 * k, c.text);
+    if b.charging {
+        let (x, y) = (r.cx() + 8.0 * k, r.cy() + 8.0 * k);
+        ui.p.circle(x, y, 5.0 * k, c.good);
+        ui.p.icon(g::BOLT, rect(x, y, 0.0, 0.0).inset(-5.0 * k, -5.0 * k), 7.0 * k, Color::BLACK);
+    }
 }
 
 pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
@@ -629,6 +671,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Gear => {
+            // One small ring each. A number only once there is something to be done.
+            for (n, d) in gear::shown(&st.gear, &st.cfg.gear.hidden).enumerate() {
+                f.gap(if n > 0 { 9.0 } else { (f.h - 24.0) / 2.0 });
+                f.add(24.0, |ui, r| battery_ring(ui, r, d, 11.0));
+                if d.charge.low() {
+                    f.step(6.0);
+                    f.sized(&charge(d), if d.charge.guessed { "≈ 18%" } else { "18%" }, 13.0, 600, c.text);
+                }
+            }
+            f.gap(if f.x > 0.0 { (f.h - 24.0) / 2.0 } else { 0.0 });
+            return;
+        }
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -1845,6 +1900,7 @@ mod tests {
         st.cfg.status.seconds = true;
         st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, saver: false, minutes: None });
         st.track = Some(crate::state::tests::track("player", true));
+        st.gear = vec![Device { charge: gear::Charge { percent: Some(19), charging: false, guessed: true }, ..Default::default() }];
         for edge in [Edge::Left, Edge::Right] {
             st.cfg.bar.edge = edge;
             st.keys = None;
