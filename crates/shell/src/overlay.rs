@@ -188,6 +188,16 @@ pub struct Shown {
     /// An island that is being dragged: on which screen, and where its middle is. On the others it only changes places.
     pub held: Option<(isize, Island, f32)>,
     pub cargo: Option<Cargo>,
+    pub spread: Option<Spread>,
+}
+
+/// All apps of a screen are out, those as well that otherwise have no place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spread {
+    pub monitor: isize,
+    pub since: Instant,
+    /// Where the button was that stood for the rest.
+    pub from: Rect,
 }
 
 /// The layers of a screen, from the top.
@@ -264,6 +274,9 @@ pub struct Overlay {
     strip: Option<Strip>,
     strip_tries: u8,
     pub bar: Vec<(Island, Surface)>,
+    /// More apps would find room if the others stepped aside, and whether they have.
+    pub folded: bool,
+    pub spread: bool,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
     pop: Option<Surface>,
@@ -357,6 +370,8 @@ impl Overlay {
             strip: None,
             strip_tries: 0,
             bar: vec![],
+            folded: false,
+            spread: false,
             carriers: vec![],
             pop: None,
             sheet: None,
@@ -593,6 +608,12 @@ impl Overlay {
         let grown = panel.as_ref().and_then(|p| Some((owner(&p.what)?, views::size(st, &sh, self.ctx, &p.what))));
         let edge = self.edge;
         let mut places = arrange(st, &sh, &mut self.ctx, panel.as_ref(), grown);
+        self.folded = grown.is_none() && !self.alone && layout::most_apps(st, &self.ctx, &places) > self.ctx.apps;
+        let was = self.spread;
+        self.spread = self.folded && shown.spread.is_some_and(|s| s.monitor == self.m.id);
+        if self.spread {
+            places = layout::spread(st, &sh, &mut self.ctx, &places);
+        }
         // Adding a pin changes the width of the whole bar. Keep the switches under the pointer.
         if let Some(what @ What::Quick(Quick::Tray | Quick::Main)) = panel.as_ref().map(|p| &p.what) {
             if let Some(x) = self.surface(Slot::Bar(Island::Status)).filter(|s| s.what == *what).map(|s| s.rect.x) {
@@ -632,6 +653,8 @@ impl Overlay {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
+        // Who had to leave for the apps comes back once they are out of the way.
+        let back = if was && !self.spread { motion.popover().mul_f32(1.5) } else { Duration::ZERO };
         let unseen = std::mem::take(&mut self.unseen);
 
         // One island that cannot be painted must not take the others with it: each one stays known, or it could never be
@@ -645,6 +668,8 @@ impl Overlay {
         let mut shut = false;
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
+            // The icons hang on the edge that stays. In the middle they would move while the glass grows.
+            let grow = if *i == Island::Apps && !edge.upright() && grown.is_none_or(|g| g.0 != *i) { (layout::apps_anchor(st), grow.1) } else { grow };
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
             match old.iter().position(|b| b.0 == *i) {
                 Some(k) => {
@@ -660,6 +685,7 @@ impl Overlay {
                     };
                     let mut update = || -> Result<()> {
                         // It is raised in any case: when painting is tried again, it counts as open already.
+                        s.glass.set_anchor(grow.0, grow.1)?;
                         let painted = s.update(&cx, &what, *r, dirty, spring);
                         if opens || held {
                             s.glass.lift((0.0, 0.0), motion.feedback())?;
@@ -696,7 +722,7 @@ impl Overlay {
                             return Ok(());
                         }
                         let from = if *i == Island::Pill { (foot(*r).0 * self.scale, foot(*r).1 * self.scale) } else { px(*r, self.scale).center_point() };
-                        s.glass.pop_in(from, motion.popover())
+                        s.glass.pop_in(from, motion.popover(), back)
                     };
                     match make() {
                         Ok((s, c)) => {
@@ -823,7 +849,7 @@ impl Overlay {
                     };
                     // Alt+Tab has waited already, and somebody is waiting for it.
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.4) } else { motion.popover() };
-                    note(s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time));
+                    note(s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time, Duration::ZERO));
                     *slot = Some(s);
                 }
                 (Some(_), None) => {

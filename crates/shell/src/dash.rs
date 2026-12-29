@@ -128,7 +128,7 @@ impl Dash {
             if n >= parts.len() {
                 let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &what, r, (0.5, 0.5))?;
                 self.root.Children()?.InsertAtTop(&s.glass.root)?;
-                s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover())?;
+                s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), motion.popover(), std::time::Duration::ZERO)?;
                 parts.push((i, s));
             } else {
                 parts[n].1.update(&cx, &what, r, dirty, None)?;

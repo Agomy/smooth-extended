@@ -4,7 +4,7 @@ use crate::app::{App, Tick};
 use crate::drop::{self, Does, Hint, Load};
 use crate::jobs::Msg;
 use crate::layout::GAP;
-use crate::overlay::{in_the_middle, Cargo, Panel, Side, Slot};
+use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot, Spread};
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke, Pull};
 use crate::ui::{g, Role};
@@ -124,6 +124,8 @@ const TAKE_DRAG: f32 = 6.0;
 const WINDOW_DRAG: f32 = 14.0;
 /// How long the pill shows the volume or the brightness.
 const LEVEL: Duration = Duration::from_millis(1500);
+/// For so long after the apps have come out, a click where the button for the rest was is still meant for that.
+const HURRIED: Duration = Duration::from_millis(400);
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -518,6 +520,46 @@ impl App {
         self.tray_hover.to(icon, x, y, place);
     }
 
+    /// Whether that is the button for the apps without a place, and they can come out.
+    fn unfolds(&self, n: usize, slot: Slot, act: &Act) -> bool {
+        let s = &self.screens[n];
+        let list = What::Widget(Island::Apps);
+        slot == Slot::Bar(Island::Apps) && matches!(act, Act::Toggle(w) if *w == list) && s.folded && !s.spread && !self.is_open(&list, s.m.id)
+    }
+    fn unfold(&mut self, n: usize, from: Rect) {
+        self.hide_tip();
+        self.shown.spread = Some(Spread { monitor: self.screens[n].m.id, since: Instant::now(), from });
+        self.dirty |= topic::VIEW;
+    }
+    /// The apps stay out as long as the pointer is at the bar, or something is open that belongs to it.
+    pub fn mind_spread(&mut self) {
+        let Some(spread) = self.shown.spread else { return };
+        let here = |p: &Option<Panel>| p.as_ref().filter(|p| p.monitor == spread.monitor).map(|p| p.what.clone());
+        let (panel, menu) = (here(&self.shown.panel), here(&self.shown.menu));
+        let screen = self.screens.iter().find(|s| s.m.id == spread.monitor && s.side == Side::Here);
+        let Some(s) = screen.filter(|_| panel.as_ref().is_none_or(|w| grows_from(&self.st, w).is_none() && !in_the_middle(w))) else {
+            self.cancel(Tick::Fold);
+            self.shown.spread = None;
+            self.dirty |= topic::VIEW;
+            return;
+        };
+        let input = s.input;
+        let pointed = self.hover.is_some_and(|h| h.0 == input);
+        if pointed || panel.is_some() || menu.is_some() || !matches!(self.grab, Grab::None) {
+            self.cancel(Tick::Fold);
+        } else {
+            self.after(Tick::Fold, 320);
+        }
+    }
+    /// Find out anew what the pointer is on.
+    pub fn point_again(&mut self) {
+        let Some((win, x, y)) = self.pointer.filter(|_| matches!(self.grab, Grab::None)) else { return };
+        if let Some(n) = self.index(win) {
+            self.hover = None;
+            self.point(n, Some((x, y)));
+        }
+    }
+
     /// Tooltips, and pictures of an app's windows when pointing at it.
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
@@ -536,6 +578,11 @@ impl App {
         };
         // The pictures of its windows are what one points at an app for.
         let rest = if calling { 1000 } else { [450, 250][windows.is_some() as usize] };
+        if let (Some((win, slot, _)), Some((act, _))) = (hit, &spot) {
+            if self.index(win).is_some_and(|n| self.unfolds(n, slot, act)) {
+                self.after(Tick::Tip, if calling { rest } else { 140 });
+            }
+        }
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
@@ -583,6 +630,9 @@ impl App {
             return;
         }
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
+        if self.unfolds(n, slot, &s.act) {
+            return self.unfold(n, r);
+        }
         let mon = self.screens[n].m.id;
         if self.dropping {
             // It comes forward, so that the file can be dropped there. Nothing is started or put away.
@@ -721,6 +771,9 @@ impl App {
             return;
         };
         let place = place.unwrap();
+        if slot == Slot::Bar(Island::Apps) && self.shown.spread.is_some_and(|s| s.monitor == self.screens[n].m.id && s.since.elapsed() < HURRIED && s.from.contains(x, s.from.cy())) {
+            return;
+        }
         if self.st.field == Some(Field::FolderName) && !matches!(spot.act, Act::Field(Field::FolderName)) {
             self.set_field(None);
         }
@@ -813,6 +866,7 @@ impl App {
                 }
                 let at = At { monitor, slot, from, x, y };
                 match button {
+                    Button::Left if self.unfolds(n, slot, &spot.act) => self.unfold(n, from),
                     Button::Left => {
                         let opens = matches!(spot.act, Act::Toggle(_));
                         self.act(spot.act.app().filter(|_| shift).cloned().map_or(spot.act, Act::NewWindow), at);

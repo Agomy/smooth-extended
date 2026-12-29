@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{AtRest, Bar, Corner, Edge, Island, Zone};
-use smooth_core::layout::{fit_apps, grow, make_room, rows, Item, Placed, Seat};
+use smooth_core::layout::{self, fit_apps, grow, make_room, rows, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -128,6 +128,48 @@ fn lay_pill(st: &State, sh: &Shared, ctx: Ctx, all: &mut Vec<(Island, Rect)>) {
         None if tells_beside(st, ctx.monitor) => all.push((Island::Pill, edge.place(screen, Seat { at: alone(st, ctx, len), len, off: strip(st), deep }))),
         None => {}
     }
+}
+
+/// Where the islands are along the bar, counted from where it begins.
+fn along(st: &State, ctx: &Ctx, row: &[(Island, Rect)]) -> Vec<Placed<Island>> {
+    row.iter().map(|(i, r)| Placed { kind: *i, x: if mirrored(st) { ctx.w - r.right() } else { r.x }, w: r.w }).collect()
+}
+/// How many app buttons fit in `row` once their neighbours step aside. The pill stays. Beside an upright bar, where the pill
+/// lies across, the others are in a panel instead.
+pub fn most_apps(st: &State, ctx: &Ctx, row: &[(Island, Rect)]) -> usize {
+    if st.cfg.bar.edge.upright() {
+        return ctx.apps;
+    }
+    let room = layout::room(&along(st, ctx, row), Island::Apps, Island::Pill, ctx.w, GAP, st.cfg.bar.distance);
+    let bin = if st.cfg.bar.recycle_bin { bar::SLOT } else { 0.0 };
+    fit_apps(st.tasks_on(ctx.monitor).len(), bar::SLOT, 10.0 + bar::SLOT + bin, room - bar::titles(st, *ctx).1)
+}
+/// Which end of the apps stays while they grow, from 0 to 1 along the bar: the one towards the pill, or the end of the bar.
+fn apps_hold(st: &State) -> f32 {
+    let at = |i: Island| st.cfg.bar.order.iter().position(|o| *o == i);
+    match st.cfg.bar.zone(Island::Apps) {
+        Some(Zone::Left) => 0.0,
+        Some(Zone::Right) => 1.0,
+        _ if at(Island::Apps) < at(Island::Pill) => 1.0,
+        _ => 0.0,
+    }
+}
+/// The same on the screen, from left to right.
+pub fn apps_anchor(st: &State) -> f32 {
+    if mirrored(st) {
+        1.0 - apps_hold(st)
+    } else {
+        apps_hold(st)
+    }
+}
+/// The row with all apps out, or as many as there is room for. The ones that were there stay where they are, as long as that is
+/// possible. Fills in `ctx.apps`.
+pub fn spread(st: &State, sh: &Shared, ctx: &mut Ctx, row: &[(Island, Rect)]) -> Vec<(Island, Rect)> {
+    ctx.apps = ctx.apps.max(most_apps(st, ctx, row));
+    let w = bar::size(st, sh, *ctx, Island::Apps).0;
+    let placed = grow(&along(st, ctx, row), Island::Apps, w, apps_hold(st), ctx.w, GAP, st.cfg.bar.distance);
+    let rest = |i: Island| row.iter().find(|r| r.0 == i).map_or(Rect::default(), |r| r.1);
+    placed.into_iter().map(|p| (p.kind, rect(if mirrored(st) { ctx.w - p.x - p.w } else { p.x }, rest(p.kind).y, p.w, rest(p.kind).h))).collect()
 }
 
 /// How far from the edge a floating panel starts. Keeps the whole row clear, even when a notification makes the pill taller.
@@ -532,6 +574,59 @@ mod tests {
             assert_eq!(now.iter().find(|p| p.0 == Island::Status).unwrap().1.x, x);
             assert!(now.windows(2).all(|p| p[0].1.right() + GAP <= p[1].1.x + 0.01), "{now:?}");
         }
+    }
+    #[test]
+    fn the_apps_unfold_where_they_are() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let task = |i: usize| smooth_core::tasks::Task { id: format!("app{i}"), windows: vec![i as isize + 1], pinned: false };
+        st.cfg.bar.order = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
+        for (n, all) in [(20, true), (26, true), (80, false)] {
+            st.tasks = (0..n).map(task).collect();
+            let before = islands(&st, &sh, &mut ctx, None);
+            let few = ctx.apps;
+            assert!(few < n && most_apps(&st, &ctx, &before) > few, "{few} of {n}, {}", most_apps(&st, &ctx, &before));
+            let after = super::spread(&st, &sh, &mut ctx, &before);
+            assert_eq!(ctx.apps == n, all, "{} of {n}", ctx.apps);
+            let find = |v: &[(Island, Rect)], i| v.iter().find(|x| x.0 == i).map(|x| x.1);
+            assert!(find(&after, Island::Pill).is_some());
+            if n == 20 {
+                assert_eq!(find(&after, Island::Pill), find(&before, Island::Pill));
+                assert_eq!(find(&after, Island::Apps).unwrap().x, find(&before, Island::Apps).unwrap().x);
+            }
+            for w in after.windows(2) {
+                assert!(w[0].1.right() + GAP <= w[1].1.x + 0.5, "{after:?}");
+            }
+            assert!(after.iter().all(|(_, r)| r.x >= MARGIN && r.right() <= ctx.w - MARGIN), "{after:?}");
+        }
+        // On the other side of the pill they grow away from it as well.
+        st.tasks = (0..20).map(task).collect();
+        st.cfg.bar.order.reverse();
+        let before = islands(&st, &sh, &mut ctx, None);
+        let after = super::spread(&st, &sh, &mut ctx, &before);
+        let right = |v: &[(Island, Rect)]| v.iter().find(|x| x.0 == Island::Apps).unwrap().1.right();
+        assert_eq!(right(&after), right(&before));
+        // At an end of the bar they stay there, also where one reads from right to left.
+        for layout in [smooth_core::config::Layout::Windows, smooth_core::config::Layout::Middle] {
+            st.cfg.bar.arrange(layout);
+            let mut seen = vec![];
+            for rtl in [false, true] {
+                st.rtl = rtl;
+                st.tasks = (0..60).map(task).collect();
+                let before = islands(&st, &sh, &mut ctx, None);
+                let few = ctx.apps;
+                let after = super::spread(&st, &sh, &mut ctx, &before);
+                assert!(ctx.apps >= few && after.iter().any(|a| a.0 == Island::Apps), "{after:?}");
+                assert!(after.iter().all(|(_, r)| on_screen(ctx, *r)), "{after:?}");
+                assert!(after.iter().enumerate().all(|(n, a)| after[..n].iter().all(|b| apart(a.1, b.1))), "{after:?}");
+                seen.push(after.iter().map(|(i, r)| (*i, if rtl { ctx.w - r.right() } else { r.x })).collect::<Vec<_>>());
+            }
+            assert_eq!(seen[0], seen[1]);
+        }
+        // Beside an upright bar the rest is in a panel.
+        (st.rtl, st.cfg.bar.edge) = (false, Edge::Left);
+        let before = islands(&st, &sh, &mut ctx, None);
+        assert_eq!(most_apps(&st, &ctx, &before), ctx.apps);
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {

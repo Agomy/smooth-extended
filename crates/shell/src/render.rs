@@ -110,7 +110,7 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = if name == "dash" { dash(&gfx, &st, screen)? } else { paint(&gfx, &st, &list, open.as_ref(), screen, scale, scroll)? };
+            let (w, h, px) = if name == "dash" { dash(&gfx, &st, screen)? } else { paint(&gfx, &st, &list, open.as_ref(), screen, scale, (scroll, name == "crowd-spread"))? };
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -145,6 +145,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        // More apps than there is room for.
+        "crowd" | "crowd-spread" => {
+            st.cfg.bar.order = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Gpu, Island::Pill, Island::Apps, Island::Network, Island::Status, Island::Ai];
+            for name in ["Mail", "Photos", "Music", "Chess", "Radio", "Books", "Maps"] {
+                st.tasks.insert(5, Task { id: name.into(), windows: vec![], pinned: false });
+            }
+            return Some(vec![]);
+        }
         "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
         // Every state a battery can be in.
         "gear" => {
@@ -923,7 +931,8 @@ fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<
     })?;
     Ok((w as u32, h as u32, px))
 }
-fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, scroll: f32) -> Result<(u32, u32, Vec<u8>)> {
+/// `spread`: the bar with all apps out.
+fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, (scroll, spread): (f32, bool)) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
     let edge = st.cfg.bar.edge;
@@ -932,6 +941,9 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         None => {
             let panel = open.map(|w| Panel { what: w.clone(), monitor: ctx.monitor, from: source(st, sh, ctx, w) });
             all = overlay::arrange(st, sh, &mut ctx, panel.as_ref(), None);
+            if spread {
+                all = layout::spread(st, sh, &mut ctx, &all);
+            }
             beside = panel.map(|p| (overlay::place_of(st, sh, ctx, &p, None), p.what));
             let far = all.iter().map(|a| a.1).chain(beside.iter().map(|b| b.0)).map(|r| edge.seat(screen, r).far()).fold(90.0, f32::max);
             edge.turn((edge.turn(screen).0, far + 40.0))

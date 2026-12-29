@@ -800,10 +800,19 @@ impl Page {
         let (long, deep) = edge.turn((self.size.w, self.size.h));
         let list = std::mem::take(&mut self.out.sprites);
         let first = self.sprites.is_empty();
+        let mut new = 0;
         let mut old = std::mem::take(&mut self.sprites);
         for s in &list {
             let r = px(s.r, k);
-            let was = old.remove(&s.key);
+            let mut was = old.remove(&s.key);
+            // Between the pile and a place of its own a picture is made anew: only there it grows under the pointer.
+            let mut from = None;
+            if let Some(w) = was.take_if(|w| w.pic.is_some() && w.sprite.magnify != s.magnify) {
+                if let Some((holder, _)) = &w.pic {
+                    kids.Remove(holder)?;
+                }
+                from = Some(px(w.sprite.r, k));
+            }
             let fresh = was.is_none();
             let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
             let q = r.h / 2.0;
@@ -855,9 +864,19 @@ impl Page {
                     if self.held.as_deref() != Some(&s.key) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
-                    if fresh && !first {
-                        fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                    if let Some(f) = from {
+                        // It flies there from where it was, and changes its size on the way.
+                        let on = cx.motion.follow();
+                        let ground = edge.anchor();
+                        go(holder, h!("Offset.X"), on.map(|_| f.x + (f.w - r.w) * ground.0), r.x, on, Duration::ZERO)?;
+                        go(holder, h!("Offset.Y"), on.map(|_| f.y + (f.h - r.h) * ground.1), r.y, on, Duration::ZERO)?;
+                        scale(&l.visual, on.map(|_| f.w / r.w), 1.0, on, Duration::ZERO)?;
+                    } else if fresh && !first {
+                        // Several at once come one after another.
+                        let after = cx.motion.wave(new as f32 * 150.0);
+                        new += 1;
+                        fade(holder, Some(0.0), 1.0, cx.motion.content_in(), after)?;
+                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), after)?;
                     }
                 }
             }

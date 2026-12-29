@@ -12,6 +12,7 @@ use smooth_core::feeds::Sky;
 use smooth_core::gear::{self, Device};
 use smooth_core::i18n::{comma, pair, plural, span, tr};
 use smooth_core::stash::StashKind;
+use smooth_core::tasks::{pile, Task};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::Cmd;
@@ -1185,8 +1186,27 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     }
     if n < tasks.len() {
         f.add(SLOT, |ui, r| {
-            let alert = tasks[n..].iter().any(|t| st.alert(t));
-            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
+            let rest = &tasks[n..];
+            let (on, alert) = (|t: &Task| t.windows.contains(&st.active), rest.iter().any(|t| st.alert(t)));
+            let list = pile(rest, |t| on(t) || st.alert(t));
+            let (side, gap, r) = ((st.cfg.bar.icon_size * 0.46).round(), 2.0, r);
+            let rows = list.len().div_ceil(2);
+            let (x, y) = edge.inward(1.0);
+            let top = r.cy() + y - (rows as f32 * (side + gap) - gap) / 2.0;
+            for (i, t) in list.iter().enumerate() {
+                let wide = (list.len() - i / 2 * 2).min(2) as f32 * (side + gap) - gap;
+                let at = rect(r.cx() + x - wide / 2.0 + (i % 2) as f32 * (side + gap), top + (i / 2) as f32 * (side + gap), side, side);
+                let draw = match st.app_icon(&t.id) {
+                    Some(b) => Drawn::Icon(b, 1.0),
+                    None => Drawn::Letter(st.app_name(&t.id)),
+                };
+                ui.out.sprites.push(Sprite { key: button(st, t).key, r: at, draw, badge: None, magnify: false });
+            }
+            if alert || rest.iter().any(on) {
+                let col = if alert { c.warn } else { c.accent };
+                let dot = mark(r, edge, edge.turn(r.center_point()).0 - 8.0, 16.0);
+                ui.out.sprites.push(Sprite { key: "dot:more".into(), r: dot, draw: Drawn::Dot(col), badge: None, magnify: false });
+            }
             ui.spot(cell(r, edge, 36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
