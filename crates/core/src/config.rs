@@ -583,6 +583,14 @@ pub struct OnScreen {
     pub form: Option<Form>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meters: Option<Meters>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distance: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backing: Option<Backing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reserve_space: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apps_on: Option<AppsOn>,
     /// Islands that are left out there.
     pub without: Vec<Island>,
 }
@@ -642,6 +650,18 @@ impl Bar {
     }
     pub fn meters_on(&self, screen: &str) -> Meters {
         self.screens.get(screen).and_then(|s| s.meters).unwrap_or(self.meters)
+    }
+    pub fn distance_on(&self, screen: &str) -> f32 {
+        self.screens.get(screen).and_then(|s| s.distance).unwrap_or(self.distance)
+    }
+    pub fn backing_on(&self, screen: &str) -> Backing {
+        self.screens.get(screen).and_then(|s| s.backing).unwrap_or(self.backing)
+    }
+    pub fn reserves_on(&self, screen: &str) -> bool {
+        self.screens.get(screen).and_then(|s| s.reserve_space).unwrap_or(self.reserve_space)
+    }
+    pub fn apps_on(&self, screen: &str) -> AppsOn {
+        self.screens.get(screen).and_then(|s| s.apps_on).unwrap_or(self.apps_on)
     }
     /// Whether an island that is on the bar is on that of this screen too.
     pub fn is_on(&self, i: Island, screen: &str) -> bool {
@@ -781,6 +801,7 @@ impl Bar {
             }
         }
         for s in self.screens.values_mut() {
+            s.distance = s.distance.map(Bar::near);
             // The pill is what comes out when the rest of the bar is hidden.
             s.without.retain(|i| *i != Island::Pill);
         }
@@ -792,7 +813,7 @@ impl Bar {
             *keys = keys.iter().map(|k| lasting(k)).filter(|k| seen.insert(k.clone())).collect();
         }
         self.tray_hidden.retain(|k| !self.tray_pins.contains(k));
-        self.distance = if self.distance.is_finite() { self.distance.clamp(0.0, Bar::DISTANCE_MAX).round() } else { 8.0 };
+        self.distance = Bar::near(self.distance);
         self.growth = if self.growth.is_finite() { self.growth.clamp(Bar::GROWTH_MIN, Bar::GROWTH_MAX) } else { 1.4 };
         self.recent = self.recent.min(Bar::RECENT_MAX);
         self.icon_size = if self.icon_size.is_finite() { self.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
@@ -851,6 +872,13 @@ impl Profile {
 
 impl Bar {
     pub const DISTANCE_MAX: f32 = 24.0;
+    fn near(v: f32) -> f32 {
+        if v.is_finite() {
+            v.clamp(0.0, Bar::DISTANCE_MAX).round()
+        } else {
+            8.0
+        }
+    }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GROWTH_MIN: f32 = 1.1;
@@ -1882,7 +1910,14 @@ mod tests {
         (c.bar.form, c.bar.meters) = (Form::Joined, Meters::Compact);
         assert_eq!(["tv", "desk", "new"].map(|s| c.bar.form_on(s)), [Form::Full, Form::Joined, Form::Joined]);
         assert_eq!(["tv", "desk", "new"].map(|s| c.bar.meters_on(s)), [Meters::Number, Meters::Compact, Meters::Compact]);
-        c.bar.on_screen("tv", |s| (s.form, s.meters) = (None, None));
+        c.bar.on_screen("tv", |s| *s = OnScreen { distance: Some(900.0), backing: Some(Backing::Always), reserve_space: Some(false), apps_on: Some(AppsOn::Own), ..Default::default() });
+        c.repair();
+        let mut c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        c.bar.distance = 3.0;
+        let of = |s| (c.bar.distance_on(s), c.bar.backing_on(s), c.bar.reserves_on(s), c.bar.apps_on(s));
+        assert_eq!(of("tv"), (Bar::DISTANCE_MAX, Backing::Always, false, AppsOn::Own));
+        assert_eq!(of("desk"), (3.0, Backing::Off, true, AppsOn::Everywhere));
+        c.bar.on_screen("tv", |s| *s = OnScreen::default());
         c.bar.reset_layout();
         c.repair();
         assert!(c.bar.screens.is_empty());

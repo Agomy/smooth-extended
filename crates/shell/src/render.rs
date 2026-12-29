@@ -974,7 +974,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         }
         match list.first() {
             None => {
-                let whole = st.cfg.bar.backing == Backing::Always && !st.form_on(ctx.monitor).joined();
+                let whole = st.backing_on(ctx.monitor) == Backing::Always && !st.form_on(ctx.monitor).joined();
                 if whole {
                     let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st, ctx.monitor) + 4.0 });
                     p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
@@ -996,7 +996,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                     }
                 }
                 let mut before = None;
-                let sunk = edge.inward(if whole { -layout::sink(st) } else { 0.0 });
+                let sunk = edge.inward(if whole { -layout::sink(st, ctx.monitor) } else { 0.0 });
                 for (i, r) in &all {
                     let (r, what) = (r.offset(cut.0 + sunk.0, cut.1 + sunk.1), What::Island(*i));
                     let s = edge.seat((w, h), r);

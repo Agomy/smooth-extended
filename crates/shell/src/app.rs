@@ -15,8 +15,7 @@ use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::blink::{Blinks, REST};
 use smooth_core::color::Color;
 use smooth_core::config::{
-    Agents, AppsAs, AppsOn, Backing, Bar, Config, Corner, DiskShows, Edge, Form, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn,
-    Theme, Tile,
+    Agents, AppsAs, Backing, Bar, Config, Corner, DiskShows, Edge, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn, Theme, Tile,
 };
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::{comma, pair, tr};
@@ -1101,7 +1100,7 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 // Win+Shift+Arrow moves a window to another screen without a word.
-                let own = self.screens.len() > 1 && self.st.cfg.bar.apps_on != AppsOn::Everywhere;
+                let own = self.screens.len() > 1 && self.screens.iter().any(|s| self.st.own_only(s.m.id));
                 if own && self.st.wins.iter().any(|w| wins::monitor_of(w.hwnd) != w.monitor) {
                     self.windows();
                 }
@@ -2465,10 +2464,10 @@ impl App {
         // Nothing else tells that a window was maximised by its button. A hidden bar at the top or the right has to know it
         // too, to leave the window in front its buttons.
         let follow = |h: Hide| h == Hide::Covered || h == Hide::Always && matches!(c.bar.edge, Edge::Top | Edge::Right);
-        wins::FOLLOW.store(c.bar.backing == Backing::Filled || self.screens.iter().any(|s| follow(self.st.hide_on(s.m.id))), Relaxed);
-        let on = c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial && !self.xbox;
+        wins::FOLLOW.store(self.screens.iter().any(|s| self.st.backing_on(s.m.id) == Backing::Filled || follow(self.st.hide_on(s.m.id))), Relaxed);
+        let on = c.general.replace_taskbar && !self.run.trial && !self.xbox;
         for s in &mut self.screens {
-            s.reserve(&self.st, on && self.st.hide_on(s.m.id) == Hide::Never);
+            s.reserve(&self.st, on && self.st.reserves_on(s.m.id) && self.st.hide_on(s.m.id) == Hide::Never);
         }
         if let Some(s) = self.screens.iter().find(|s| s.m.primary) {
             let (l, t, r, b) = s.area(&self.st);
@@ -2678,7 +2677,7 @@ impl App {
         }
         for s in &mut self.screens {
             // What is full screen has no bar next to it.
-            let filled = self.st.cfg.bar.backing == Backing::Filled && !covered.contains(&s.m.id) && self.st.wins.iter().any(|w| !w.minimized && wins::fills(w.hwnd, s.m.id));
+            let filled = self.st.backing_on(s.m.id) == Backing::Filled && !covered.contains(&s.m.id) && self.st.wins.iter().any(|w| !w.minimized && wins::fills(w.hwnd, s.m.id));
             if std::mem::replace(&mut s.filled, filled) != filled {
                 self.dirty |= topic::VIEW;
             }
@@ -3770,7 +3769,8 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            let hides: Vec<(Hide, Form)> = self.st.displays.iter().map(|d| (c.bar.hide_on(&d.key), c.bar.form_on(&d.key))).collect();
+            let on = |k: &str| (c.bar.hide_on(k), c.bar.form_on(k), c.bar.backing_on(k), c.bar.reserves_on(k));
+            let hides: Vec<_> = self.st.displays.iter().map(|d| on(&d.key)).collect();
             let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key);
             (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, (c.bar.backing, c.bar.form))
         };
@@ -3855,8 +3855,8 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        let shapes = |b: &Bar| (b.form, self.st.displays.iter().map(|d| b.form_on(&d.key)).collect::<Vec<_>>());
-        let moved = (was.bar.distance, shapes(&was.bar)) != (now.bar.distance, shapes(&now.bar));
+        let shapes = |b: &Bar| (b.form, b.distance, self.st.displays.iter().map(|d| (b.form_on(&d.key), b.distance_on(&d.key))).collect::<Vec<_>>());
+        let moved = shapes(&was.bar) != shapes(&now.bar);
         if self.dash.is_some() && moved {
             // The bar takes another part of the screen.
             self.later(Tick::Dash, 300);

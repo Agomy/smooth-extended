@@ -4,7 +4,7 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
-use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Form, Hide, Island, Meters, Previews, Profile, Saving, Several, Tool, TrayDrop};
+use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Backing, Border, Calendar, Config, Corner, DateShows, Form, Hide, Island, Meters, Previews, Profile, Saving, Several, Tool, TrayDrop};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -202,7 +202,8 @@ pub enum Slide {
     IconSize,
     Growth,
     Recent,
-    Distance,
+    /// Of one screen, or of all of them.
+    Distance(Option<String>),
     Size,
 }
 
@@ -1230,9 +1231,12 @@ impl State {
         self.cfg.bar.start_pins.as_ref()?.folder(self.start_folder?)
     }
     /// Whether the bar of a screen leaves out what is on the others.
-    fn own_only(&self, monitor: isize) -> bool {
-        let on = self.cfg.bar.apps_on;
-        self.bars.len() > 1 && (on == AppsOn::Own || on == AppsOn::MainAndOwn && monitor != self.main)
+    pub fn own_only(&self, monitor: isize) -> bool {
+        self.bars.len() > 1 && self.leaves_out(self.cfg.bar.apps_on(self.key(monitor)), monitor)
+    }
+    /// What that choice comes to on one screen.
+    pub fn leaves_out(&self, on: AppsOn, monitor: isize) -> bool {
+        on == AppsOn::Own || on == AppsOn::MainAndOwn && monitor != self.main
     }
     /// Whether a window counts as being on a screen. Those on a screen without a bar are with the main one, or no bar had them.
     fn belongs(&self, w: &os::wins::Win, monitor: isize) -> bool {
@@ -1261,6 +1265,15 @@ impl State {
     }
     pub fn meters_on(&self, monitor: isize) -> Meters {
         self.cfg.bar.meters_on(self.key(monitor))
+    }
+    pub fn distance_on(&self, monitor: isize) -> f32 {
+        self.cfg.bar.distance_on(self.key(monitor))
+    }
+    pub fn backing_on(&self, monitor: isize) -> Backing {
+        self.cfg.bar.backing_on(self.key(monitor))
+    }
+    pub fn reserves_on(&self, monitor: isize) -> bool {
+        self.cfg.bar.reserves_on(self.key(monitor))
     }
     /// The islands of a screen, from left to right.
     pub fn islands_on(&self, monitor: isize) -> impl Iterator<Item = Island> + '_ {
@@ -1687,6 +1700,12 @@ pub mod tests {
         assert_eq!(windows(&st, "b", 2), [12], "better the one elsewhere than a second one");
         st.cfg.bar.apps_on = AppsOn::Own;
         assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a1 b1".into(), "a1".into()));
+        // One screen can differ from the others.
+        let display = |monitor, key: &str| Display { monitor, key: key.into(), name: key.into() };
+        st.displays = vec![display(1, "desk"), display(2, "tv")];
+        st.cfg.bar.on_screen("tv", |s| s.apps_on = Some(AppsOn::Everywhere));
+        assert_eq!((shown(&st, 1), shown(&st, 2)), ("pin0 a1 b1".into(), "pin0 a2 b1".into()));
+        st.cfg.bar.on_screen("tv", |s| s.apps_on = None);
         // Nor may a window on a screen without a bar go missing.
         st.wins.push(os::wins::Win { hwnd: 13, title: "x".into(), aumid: "c".into(), exe: String::new(), pid: 1, minimized: false, monitor: 3 });
         st.owner.insert(13, "c".into());

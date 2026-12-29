@@ -669,23 +669,54 @@ fn meters(l: &mut List, now: Meters, set: impl Fn(Meters) -> Change) {
     l.pick(tr("Meters"), tr("Memory, processor and the like"), &items.map(|(name, m)| (name, now == m, set(m))));
 }
 
+fn distance(l: &mut List, now: f32, screen: Option<String>) {
+    l.amount(tr("Distance from the edge"), &format!("{} px", now as u32), now / Bar::DISTANCE_MAX, Slide::Distance(screen));
+}
+fn reserving(l: &mut List, now: bool, set: Change) {
+    let ends = if l.ui.st.cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") };
+    l.switch(tr("Keep space for the bar"), ends, now, Act::Set(set));
+}
+fn backing(l: &mut List, now: Backing, set: impl Fn(Backing) -> Change) {
+    let items = [(tr("Off"), Backing::Off), (tr("When maximised"), Backing::Filled), (tr("Always"), Backing::Always)];
+    l.pick(tr("Background behind the bar"), tr("One strip of glass from side to side"), &items.map(|(name, b)| (name, now == b, set(b))));
+}
+
+/// The bar of one screen. What is like on the other screens goes on following them.
+fn bar_of(l: &mut List, key: &str) {
+    fn here<T: PartialEq + Copy + 'static>(key: &str, to: T, all: T, part: fn(&mut OnScreen) -> &mut Option<T>) -> Change {
+        let key = key.to_owned();
+        Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| *part(s) = (to != all).then_some(to)))
+    }
+    let st = l.ui.st;
+    let bar = &st.cfg.bar;
+    let (form, hide) = (bar.form_on(key), bar.hide_on(key));
+    if form != Form::Full {
+        distance(l, bar.distance_on(key), Some(key.to_owned()));
+    }
+    if let Some(d) = st.only() {
+        // On one screen there are only these two.
+        let of = |on: AppsOn| if st.leaves_out(on, d.monitor) { AppsOn::Own } else { AppsOn::Everywhere };
+        let (now, all) = (of(bar.apps_on(key)), of(bar.apps_on));
+        let items = [(tr("Every app"), AppsOn::Everywhere), (tr("Only its own"), AppsOn::Own)];
+        l.pick(tr("Open apps"), tr("On the bar of this screen"), &items.map(|(name, a)| (name, now == a, here(key, a, all, |s| &mut s.apps_on))));
+    }
+    hiding(l, hide, |h| here(key, h, bar.hide, |s| &mut s.hide));
+    if hide == Hide::Never {
+        let now = bar.reserves_on(key);
+        reserving(l, now, here(key, !now, bar.reserve_space, |s| &mut s.reserve_space));
+    }
+    hiding_note(l, hide);
+    shape(l, form, |f| here(key, f, bar.form, |s| &mut s.form));
+    if !form.joined() {
+        backing(l, bar.backing_on(key), |b| here(key, b, bar.backing, |s| &mut s.backing));
+    }
+}
 fn bar(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     if let Some(key) = only(l) {
         if has_bar(l, &key) {
-            let (now, all) = (cfg.bar.hide_on(&key), cfg.bar.hide);
-            // What is like on the other screens goes on following them.
-            hiding(l, now, |h| {
-                let key = key.clone();
-                Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| s.hide = (h != all).then_some(h)))
-            });
-            hiding_note(l, now);
-            let (now, all) = (cfg.bar.form_on(&key), cfg.bar.form);
-            shape(l, now, |f| {
-                let key = key.clone();
-                Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| s.form = (f != all).then_some(f)))
-            });
+            bar_of(l, &key);
         }
         return;
     }
@@ -693,7 +724,7 @@ fn bar(l: &mut List) {
     l.section(tr("Position"));
     l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
     if some(|f| f != Form::Full) {
-        l.amount(tr("Distance from the edge"), &format!("{} px", cfg.bar.distance as u32), cfg.bar.distance / Bar::DISTANCE_MAX, Slide::Distance);
+        distance(l, cfg.bar.distance, None);
     }
     l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
     if cfg.bar.all_screens {
@@ -705,8 +736,7 @@ fn bar(l: &mut List) {
     }
     hiding(l, cfg.bar.hide, |h| Rc::new(move |c: &mut Config| c.bar.hide = h));
     if cfg.bar.hide == Hide::Never {
-        let ends = if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") };
-        l.toggle(tr("Keep space for the bar"), ends, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
+        reserving(l, cfg.bar.reserve_space, Rc::new(|c| c.bar.reserve_space ^= true));
     }
     hiding_note(l, cfg.bar.hide);
     if cfg.bar.hide != Hide::Never || st.choice().iter().any(|d| cfg.bar.hide_on(&d.key) != Hide::Never) {
@@ -720,11 +750,7 @@ fn bar(l: &mut List) {
     l.pick(tr("Islands"), "", &[(tr("Middle"), Layout::Middle), (tr("As in Windows"), Layout::Windows)].map(|(name, to)| (name, now == Some(to), layout(to))));
     shape(l, cfg.bar.form, |f| Rc::new(move |c: &mut Config| c.bar.form = f));
     if some(|f| !f.joined()) {
-        l.pick(
-            tr("Background behind the bar"),
-            tr("One strip of glass from side to side"),
-            picks!(cfg.bar.backing, bar.backing; tr("Off") => Backing::Off, tr("When maximised") => Backing::Filled, tr("Always") => Backing::Always),
-        );
+        backing(l, cfg.bar.backing, |b| Rc::new(move |c: &mut Config| c.bar.backing = b));
     }
     l.toggle(tr("Lock the layout"), tr("Islands and apps stay where they are"), cfg.bar.locked, |c| c.bar.locked ^= true);
     l.button(tr("Reset the layout"), tr("The islands you see at the start come back to their places"), tr("Reset"), Act::Set(Rc::new(|c| c.bar.reset_layout())));

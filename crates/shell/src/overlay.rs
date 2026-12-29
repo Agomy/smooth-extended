@@ -510,7 +510,7 @@ impl Overlay {
 
     /// The bar is one piece now. What is full screen has nothing of the kind next to it.
     fn whole(&self, st: &State) -> bool {
-        let wanted = match st.cfg.bar.backing {
+        let wanted = match st.backing_on(self.m.id) {
             Backing::Off => false,
             Backing::Filled => self.filled,
             Backing::Always => !self.kept_off,
@@ -731,7 +731,7 @@ impl Overlay {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1 = edge.slide(p.1, layout::alone(st, self.ctx, edge.turn((p.1.w, p.1.h)).0));
                 // Without the bar it does not stick to the edge.
-                let (x, y) = edge.inward(st.cfg.bar.distance - layout::off(st, self.m.id));
+                let (x, y) = edge.inward(st.distance_on(self.m.id) - layout::off(st, self.m.id));
                 p.1 = p.1.offset(x, y);
             }
         }
@@ -745,7 +745,7 @@ impl Overlay {
         }
         self.depth = layout::strip(st, self.m.id);
         if self.whole(st) {
-            let (x, y) = edge.inward(-layout::sink(st));
+            let (x, y) = edge.inward(-layout::sink(st, self.m.id));
             for (_, r) in places.iter_mut().filter(|p| edge.upright() || p.1.h <= views::bar::PILL_H) {
                 *r = r.offset(x, y);
             }
@@ -1324,7 +1324,7 @@ impl Overlay {
 
     /// The pill, or its place at the edge while it is not on the bar.
     pub fn anchor(&self, st: &State) -> Rect {
-        let nothing = Seat { at: layout::alone(st, self.ctx, 0.0), off: st.cfg.bar.distance, ..Default::default() };
+        let nothing = Seat { at: layout::alone(st, self.ctx, 0.0), off: st.distance_on(self.m.id), ..Default::default() };
         self.island(Island::Pill).unwrap_or_else(|| self.edge.place((self.ctx.w, self.ctx.h), nothing))
     }
 
@@ -1356,7 +1356,7 @@ impl Overlay {
     /// Where an island goes to be over the edge of the screen, `pull` pixels to the side. A pill that lies on an upright bar
     /// is deeper than all others.
     fn away(&self, st: &State, r: Rect, pull: f32, scale: f32) -> Away {
-        let far = if self.edge.upright() { r.w.max(views::bar::PILL_H) + 22.0 } else { 68.0 } + st.cfg.bar.distance;
+        let far = if self.edge.upright() { r.w.max(views::bar::PILL_H) + 22.0 } else { 68.0 } + st.distance_on(self.m.id);
         let ((x, y), (dx, dy)) = (self.edge.inward(-far * self.scale), self.edge.turn((pull, 0.0)));
         Away { x: x + dx, y: y + dy, scale }
     }
@@ -1372,7 +1372,7 @@ impl Overlay {
         let mut longest = Duration::ZERO;
         // What is one piece moves as one piece.
         let whole = |c: &Carrier, on: bool| {
-            let (x, y) = self.edge.inward(-(68.0 + st.cfg.bar.distance) * self.scale);
+            let (x, y) = self.edge.inward(-(68.0 + st.distance_on(self.m.id)) * self.scale);
             let away = Away { x, y, scale: 1.0 };
             if on {
                 c.enter(away, motion.emerge(0.0), Duration::ZERO, motion.content_out())

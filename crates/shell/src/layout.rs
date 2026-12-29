@@ -18,7 +18,7 @@ pub fn off(st: &State, monitor: isize) -> f32 {
     if st.form_on(monitor) == Form::Full {
         0.0
     } else {
-        st.cfg.bar.distance
+        st.distance_on(monitor)
     }
 }
 /// How deep the strip is that is kept free for the bar.
@@ -114,8 +114,8 @@ pub fn more_apps(st: &State, sh: &Shared, mut ctx: Ctx) -> bool {
     st.tasks_on(ctx.monitor).len() > ctx.apps
 }
 /// How far the islands move towards the edge to lie in the middle of the strip, when that is one piece of glass.
-pub fn sink(st: &State) -> f32 {
-    ((st.cfg.bar.distance - 4.0) / 2.0).round()
+pub fn sink(st: &State, monitor: isize) -> f32 {
+    ((st.distance_on(monitor) - 4.0) / 2.0).round()
 }
 
 /// Whether the islands go from right to left, as the taskbar of Windows does in such a language. An upright bar stays on the
@@ -322,18 +322,18 @@ pub fn no_room(st: &State, sh: &Shared, mut ctx: Ctx) -> Vec<Island> {
 /// Where along the bar a pill of that length goes when it comes out without the others: into the middle, or to its end.
 pub fn alone(st: &State, ctx: Ctx, len: f32) -> f32 {
     let whole = st.cfg.bar.edge.turn((ctx.w, ctx.h)).0;
-    let far = (whole - st.cfg.bar.distance - len).floor();
+    let far = (whole - st.distance_on(ctx.monitor) - len).floor();
     match st.cfg.bar.zone(Island::Pill) {
         Some(Zone::Left) => {
             if mirrored(st) {
                 far
             } else {
-                st.cfg.bar.distance
+                st.distance_on(ctx.monitor)
             }
         }
         Some(Zone::Right) => {
             if mirrored(st) {
-                st.cfg.bar.distance
+                st.distance_on(ctx.monitor)
             } else {
                 far
             }
