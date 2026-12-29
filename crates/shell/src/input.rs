@@ -1127,6 +1127,18 @@ impl App {
                 return;
             }
         }
+        if self.screens[n].surface(slot).is_some_and(|s| s.local(x, y).zip(s.page.out.deck).is_some_and(|((x, y), d)| d.all.contains(x, y))) {
+            self.turned += turn.delta;
+            // One card a notch, however fast it turns: each has to be seen.
+            if self.turned.abs() >= 120 {
+                let by = -self.turned.signum();
+                self.turned = 0;
+                if let Some((i, t)) = self.st.track.as_ref().and_then(|t| Some((t.source?, t))) {
+                    let _ = self.to.media.send(smooth_platform::media::Cmd::Source(smooth_core::deck::turn(i, by, t.sources)));
+                }
+            }
+            return;
+        }
         let act = place.filter(|_| matches!(slot, Slot::Bar(_))).and_then(|p| self.screens[n].spot(slot, p)).map(|(s, _)| &s.act);
         match act {
             // The program may turn something itself while the pointer is on its icon.

@@ -4,10 +4,11 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
+use crate::glow::{self, Glow, Light};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -44,6 +45,10 @@ pub struct GlassStyle {
     shadow_reach: f32,
     /// How far it falls, and which way.
     shadow_drop: (f32, f32),
+    /// The form of light along the edge, made when there is some for the first time.
+    glow: Rc<OnceCell<CompositionNineGridBrush>>,
+    round: f32,
+    scale: f32,
 }
 
 impl GlassStyle {
@@ -64,7 +69,7 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop) })
+        Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), glow: Default::default(), round, scale })
     }
 }
 
@@ -95,6 +100,9 @@ pub struct Shape {
     pub radius: f32,
 }
 
+/// See `GlassStyle`: the form of the light, how round it is, and the scale.
+type Form = (Rc<OnceCell<CompositionNineGridBrush>>, f32, f32);
+
 pub struct Glass {
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
@@ -109,6 +117,9 @@ pub struct Glass {
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
+    /// Light along the edge, and what its form is made of.
+    glow: RefCell<Option<Glow>>,
+    form: RefCell<Option<Form>>,
     anchor: Cell<(f32, f32)>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
@@ -189,6 +200,8 @@ impl Glass {
             rim,
             content,
             above,
+            glow: RefCell::new(None),
+            form: RefCell::new(None),
             anchor: Cell::new((0.0, 0.0)),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
@@ -219,6 +232,10 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
+        self.form.replace(Some((s.glow.clone(), s.round, s.scale)));
+        if let Some(g) = self.glow.take() {
+            self.root.Children()?.Remove(&g.visual)?;
+        }
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -384,6 +401,25 @@ impl Glass {
         }
         let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
         parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
+    }
+    /// Light along the edge; `None` puts it out.
+    pub fn glow(&self, want: Option<Light>, spring: Option<Spring>, time: Duration) -> Result<()> {
+        let mut slot = self.glow.borrow_mut();
+        let Some(light) = want else { return slot.as_ref().map_or(Ok(()), |g| g.hide(time)) };
+        if let Some(old) = slot.take_if(|g| g.kind != (light.is_tail(), light.way())) {
+            self.root.Children()?.Remove(&old.visual)?;
+        }
+        if slot.is_none() {
+            let form = self.form.borrow();
+            let Some((form, round, scale)) = form.as_ref() else { return Ok(()) };
+            if form.get().is_none() {
+                let _ = form.set(glow::form(&self.gfx, *scale, *round)?);
+            }
+            let g = Glow::new(&self.gfx, form.get().unwrap(), &self.props, *scale, light)?;
+            self.root.Children()?.InsertAbove(&g.visual, &self.rim)?;
+            *slot = Some(g);
+        }
+        slot.as_ref().unwrap().show(&self.gfx, light, spring, time)
     }
     /// It ends where windows begin, so it throws no shadow on them.
     pub fn flat(&self) -> Result<()> {

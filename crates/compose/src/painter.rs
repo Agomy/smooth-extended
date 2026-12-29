@@ -436,6 +436,24 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
     }
+    /// The light of `glow::Glow` around `a`, for pictures.
+    pub fn glow(&self, a: Rect, radius: f32, what: crate::glow::Light) {
+        use crate::glow::{light, Way, REACH};
+        const STEP: f32 = 0.5;
+        let (from, to) = match what.way() {
+            Way::Right => ((a.x - REACH, a.y), (a.right() + REACH, a.y)),
+            Way::Left => ((a.right() + REACH, a.y), (a.x - REACH, a.y)),
+            Way::Down => ((a.x, a.y - REACH), (a.x, a.bottom() + REACH)),
+        };
+        let all = what.gradient(if what.way() == Way::Down { a.h } else { a.w });
+        for i in -18..26 {
+            let d = i as f32 * STEP + STEP / 2.0;
+            let q = (radius + d).max(0.0);
+            if let Some(b) = self.gradient(&all.map(|(at, c)| (at, c.alpha(c.a * light(d)))), from, to) {
+                unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a.inset(-d, -d)), radiusX: q, radiusY: q }, &b, STEP, None) }
+            }
+        }
+    }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(self.at_x(x), y), radiusX: radius, radiusY: radius }, &b) }

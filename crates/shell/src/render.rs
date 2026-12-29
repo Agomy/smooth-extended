@@ -157,6 +157,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.bar.order.insert(0, Island::Gear);
             return Some(vec![]);
         }
+        // Two programs have sent something nobody has looked at.
+        "bar-unread" => {
+            st.seen = Default::default();
+            return Some(vec![]);
+        }
+        // Three players, one behind the other.
+        "deck" | "player-deck" => {
+            let player = |key, app: &str| os::media::Player { key, app: app.into(), playing: key < 3, can_play_pause: true, can_prev: true, can_next: true };
+            st.players = vec![player(1, "Spotify.exe"), player(2, "MSEdge"), player(3, "Podcasts")];
+            if let Some(t) = &mut st.track {
+                (t.source, t.sources) = (Some(0), 3);
+            }
+            if name == "deck" {
+                What::Home
+            } else {
+                What::Player
+            }
+        }
         "bar-squares" => {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
@@ -828,6 +846,13 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
         }
+        if let Some(d) = out.deck {
+            views::front(&mut Ui::new(p, st, ctx), w, d);
+            p.mirror(false);
+        }
+        if let Some(g) = out.glow {
+            p.glow(rect(0.0, 0.0, r.w, r.h), views::radius(st, w, (r.w, r.h)), g);
+        }
         for (r, t, s) in out.marquee.iter().chain(&out.verse) {
             p.mirror(st.rtl);
             p.text(t, if st.rtl { r.mirror(p.size.0) } else { *r }, *s);
@@ -1243,6 +1268,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         note(2, "Calendar", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "Design review", "Starts in 15 minutes in the small room", 3000),
     ];
     st.notes[0].source = Some("example.com".into());
+    let shown: Vec<_> = st.notes.iter().map(|n| (n.id, n.at)).collect();
+    st.seen.all(&shown, utc);
     st.code = Some(Code { digits: "482913".into(), from: "Messages".into(), copied: false, until: Instant::now() + Duration::from_secs(60) });
     for (t, k) in [
         (500, StashKind::Text("https://www.rust-lang.org/learn".into())),

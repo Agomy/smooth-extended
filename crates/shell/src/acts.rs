@@ -135,6 +135,11 @@ impl App {
                 self.close(false);
                 taskbar::open_start();
             }
+            // The light by the clock leads to what it is about.
+            Act::Toggle(What::Home) if at.slot == Slot::Bar(Island::Status) && self.st.unread().next().is_some() => {
+                self.st.tab = Tab::Notes;
+                self.open(What::Home, Some(at.monitor), floats(&self.st, &What::Home).then_some(at.from))
+            }
             Act::Toggle(w) => {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)

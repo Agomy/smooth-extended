@@ -195,6 +195,7 @@ const STASH: &str = "stash.json";
 const SCREEN: &str = "screen.json";
 const HABITS: &str = "habits.json";
 const DRAIN: &str = "batteries.json";
+const SEEN: &str = "seen.json";
 
 /// Where the agents of a program come from.
 #[derive(Default)]
@@ -218,6 +219,7 @@ pub struct Unsaved {
     pub screen: bool,
     pub habits: bool,
     pub drain: bool,
+    pub seen: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -488,6 +490,7 @@ impl App {
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
         st.drain = store::load(&file(DRAIN));
+        st.seen = store::load(&file(SEEN));
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -619,6 +622,9 @@ impl App {
             a.after(Tick::Save, 1000);
         }
         crate::clips::sweep(&a.st.stash);
+        if a.st.seen.begin(util::now()) {
+            a.keep_seen();
+        }
         if !a.st.cfg.dashboard.again {
             a.st.cfg.dashboard.open = false;
         }
@@ -728,6 +734,7 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        self.look_at_notes();
         if self.dirty != 0 {
             if self.dirty & topic::TRAY != 0 {
                 self.check_tray();
@@ -3137,6 +3144,10 @@ impl App {
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
                 self.st.notes = v;
+                let list = self.note_times();
+                if self.st.seen.listed(&list, util::now()) {
+                    self.keep_seen();
+                }
                 if !new.is_empty() {
                     self.banner.told(Instant::now());
                 }
@@ -3167,6 +3178,32 @@ impl App {
     fn shared(&self) -> bool {
         self.st.cfg.alerts.quiet_shared && os::privacy::shared()
     }
+    fn note_times(&self) -> Vec<(u32, i64)> {
+        self.st.notes.iter().map(|n| (n.id, n.at)).collect()
+    }
+    fn keep_seen(&mut self) {
+        self.unsaved.seen = true;
+        self.after(Tick::Save, 400);
+        self.dirty |= topic::NOTES;
+    }
+    /// This notification was told in another way and needs no light.
+    pub fn saw(&mut self, id: u32) {
+        if id != 0 {
+            self.st.seen.one(id);
+            self.keep_seen();
+        }
+    }
+    /// With the list open, everything in it has been looked at.
+    fn look_at_notes(&mut self) {
+        let Some(p) = self.shown.panel.as_ref().filter(|p| p.what == What::Home && !self.st.notes_denied) else { return };
+        let shown = self.screen(p.monitor).is_some_and(|s| !crate::views::crowded_out(&self.st, s.ctx));
+        if shown && crate::views::home::tab(&self.st) == Some(Tab::Notes) {
+            let list = self.note_times();
+            if self.st.seen.all(&list, util::now()) {
+                self.keep_seen();
+            }
+        }
+    }
     pub fn quiet(&self) -> bool {
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none()) || self.shared()
     }
@@ -3182,10 +3219,12 @@ impl App {
         }
         self.said = (text, Instant::now());
         if again || self.told_by_shot(&n.aumid) {
+            self.saw(n.id);
             return;
         }
         // Agents are told about by `agents`, which knows the thread. OpenCode has more to say than it writes down.
         if [Maker::T3, Maker::Copilot].iter().any(|m| self.st.cfg.alerts.of(*m) != Agents::Off && self.st.app_by(*m).is_some_and(|a| a.id == self.st.sender(&n))) {
+            self.saw(n.id);
             return;
         }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
@@ -3193,6 +3232,7 @@ impl App {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
                 self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
+                self.saw(n.id);
                 if self.shared() {
                     return;
                 }
@@ -3846,6 +3886,9 @@ impl App {
         if u.habits {
             ok &= to.save(file(HABITS), &st.habits).is_ok();
         }
+        if u.seen {
+            ok &= to.save(file(SEEN), &st.seen).is_ok();
+        }
         if u.drain {
             ok &= to.save(file(DRAIN), &st.drain).is_ok();
         }
@@ -3866,6 +3909,7 @@ impl App {
             Some(SCREEN) => u.screen = true,
             Some(HABITS) => u.habits = true,
             Some(DRAIN) => u.drain = true,
+            Some(SEEN) => u.seen = true,
             _ => return,
         }
         self.after(Tick::Save, 30_000);

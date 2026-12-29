@@ -1,6 +1,7 @@
 //! What is playing, from whichever app plays it.
 use crate::image::{self, Pixels};
 use crate::Post;
+use smooth_core::deck;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -239,6 +240,11 @@ fn follow<'a>(current: &'a str, before: &'a str, players: &'a [Player], quiet: &
     plays.or_else(|| players.iter().filter(loud).find(|p| p.app == before)).map_or(current, |p| &p.app)
 }
 
+/// The players as cards of a deck, without those that only come up when no other one plays, unless it is the picked one.
+fn cards(players: &[Player], picked: Option<u64>, quiet: &[String]) -> Vec<deck::Card> {
+    players.iter().filter(|p| Some(p.key) == picked || !quiet.contains(&p.app)).map(|p| deck::Card { key: p.key, playing: p.playing }).collect()
+}
+
 struct Watch {
     session: Session,
     tokens: [i64; 3],
@@ -356,20 +362,26 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     let _ = p.press(button);
                 }
             }
+            let quiet = QUIET.lock().unwrap().clone();
+            let mut other = match wish {
+                Some(Cmd::Source(i)) => all.get(i).map(|s| (s.clone(), name(s))),
+                _ => None,
+            };
             if news.sessions || news.players {
                 let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
                 if players != next {
+                    // One that was picked and is silent makes way for another that begins to play.
+                    if let (Some((s, app)), None) = (&picked, &other) {
+                        let own = place(&all, s, app, name).and_then(|i| transports.iter().find(|t| t.session == all[i])).map(|t| t.key);
+                        let key = deck::keep(&cards(&players, own, &quiet), &cards(&next, own, &quiet), own).filter(|k| Some(*k) != own);
+                        other = key.and_then(|k| transports.iter().find(|t| t.key == k)).map(|t| (t.session.clone(), t.app.clone()));
+                    }
                     players = next;
                     post_players(players.clone());
                 }
             }
-            let other = match wish {
-                Some(Cmd::Source(i)) => all.get(i).map(|s| (s.clone(), name(s))),
-                _ => None,
-            };
             let turn = other.is_some();
             picked = other.or(picked);
-            let quiet = QUIET.lock().unwrap().clone();
             if news.sessions || turn || watch.is_none() || news.players && !quiet.is_empty() {
                 let of = |app: &str| all.iter().find(|s| name(s) == app).cloned();
                 let before = watch.as_ref().map(|w| name(&w.session)).unwrap_or_default();

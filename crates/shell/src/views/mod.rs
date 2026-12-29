@@ -15,7 +15,7 @@ pub mod welcome;
 pub mod widgets;
 
 use crate::state::*;
-use crate::ui::{Ctx, Ui};
+use crate::ui::{Ctx, Deck, Ui};
 use smooth_compose::painter::Shared;
 
 /// Parts of the state. A view is painted again only when one of its parts changed.
@@ -96,7 +96,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
-        What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
+        What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD | NOTES | ICONS,
         What::Island(I::Tray) | What::Widget(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Desktops) => APPS,
@@ -257,6 +257,13 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
     round * st.cfg.look.corners / 100.0
 }
 
+/// The front card of a deck that `draw` declared, for a layer of its own. It is painted where it lies on the page.
+pub fn front(ui: &mut Ui, w: &What, d: Deck) {
+    if matches!(w, What::Home | What::Player) {
+        let r = if ui.p.mirrored() { d.front.mirror(ui.p.size.0) } else { d.front };
+        home::front(ui, r);
+    }
+}
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),

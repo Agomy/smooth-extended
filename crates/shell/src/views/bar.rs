@@ -2,7 +2,7 @@
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_compose::Align;
+use smooth_compose::{Align, Light, Way};
 use smooth_core::agents::{Maker, Phase};
 use smooth_core::bluetooth::{rings, DeviceKind};
 use smooth_core::color::{Color, Palette};
@@ -771,8 +771,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             let long = st.long_date(day) + &st.second(day).map_or(String::new(), |d| format!(" · {}", d.full));
+            let new = st.unread().count();
+            let news = if new > 0 { format!("{}{}", comma(), pair(tr("Notifications"), new)) } else { String::new() };
+            let from = f.x;
             let (name, opens) = if st.cfg.status.calendar { ("Calendar", What::Calendar) } else { ("Home", What::Home) };
-            chunk(f, tr(name), format!("{long}{}{}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), &mut |f| {
+            chunk(f, tr(name), format!("{long}{}{}{news}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), &mut |f| {
                 let (time, like) = (st.bar_clock(st.now), st.bar_clock(20 * 3600));
                 if f.down {
                     return lines(f, if clock { &time } else { "" }, &date);
@@ -794,6 +797,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.sized(&time, &like, 13.5, 600, c.text);
             });
             f.gap(6.0);
+            // It stays by the clock until someone has looked.
+            let len = f.x - from + if f.down { 6.0 } else { 20.0 };
+            let way = match f.down {
+                true => Way::Down,
+                false if st.rtl => Way::Left,
+                false => Way::Right,
+            };
+            if let Some(ui) = &mut f.ui {
+                ui.out.glow = st.unread_colors().map(|c| Light::Tail(len, c, way));
+            }
             return;
         }
         _ => {}

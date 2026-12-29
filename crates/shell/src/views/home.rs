@@ -27,7 +27,7 @@ fn has_lyrics(st: &State) -> bool {
     st.cfg.pill.lyrics && st.music().is_some()
 }
 /// The tab on show; the chosen one may have been switched off.
-fn tab(st: &State) -> Option<Tab> {
+pub fn tab(st: &State) -> Option<Tab> {
     // The words have their button where the song is.
     if st.tab == Tab::Lyrics && has_lyrics(st) {
         return Some(Tab::Lyrics);
@@ -56,7 +56,7 @@ impl Parts {
     fn height(&self, st: &State, weeks: usize) -> f32 {
         let mut y = PAD + 50.0 + 12.0;
         if self.media {
-            y += 116.0 + 10.0;
+            y += pile(st) + 10.0;
         }
         if self.timer {
             y += 52.0 + 10.0;
@@ -109,11 +109,11 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 }
 
 pub fn player_size(st: &State) -> (f32, f32) {
-    (W, PAD * 2.0 + 116.0 + if tab(st) == Some(Tab::Lyrics) { 10.0 + LIST } else { 0.0 })
+    (W, PAD * 2.0 + pile(st) + if tab(st) == Some(Tab::Lyrics) { 10.0 + LIST } else { 0.0 })
 }
 pub fn draw_player(ui: &mut Ui) {
     let mut a = ui.p.area().inset(PAD, PAD);
-    media(ui, a.cut_top(116.0));
+    media(ui, a.cut_top(pile(ui.st)));
     a.cut_top(10.0);
     if tab(ui.st) == Some(Tab::Lyrics) {
         match rows(ui.st, Tab::Lyrics) {
@@ -156,7 +156,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&date, rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if parts.media {
-        media(ui, a.cut_top(116.0));
+        media(ui, a.cut_top(pile(st)));
         a.cut_top(10.0);
     }
     if parts.timer {
@@ -171,7 +171,7 @@ pub fn draw(ui: &mut Ui) {
                     let (name, n) = match t {
                         Tab::Stash => (tr("Stash"), 0),
                         Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
-                        Tab::Notes => (tr("Notifications"), st.unread()),
+                        Tab::Notes => (tr("Notifications"), st.notes.len()),
                         Tab::Lyrics => (tr("Lyrics"), 0),
                     };
                     (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
@@ -252,7 +252,42 @@ pub fn player_name(st: &State, source: &str) -> String {
     }
 }
 
+/// The music card, and how far each of those behind it looks out.
+const CARD: f32 = 116.0;
+const EDGE: f32 = 7.0;
+/// How many cards look out behind the front one. More only add dots.
+fn edges(st: &State) -> usize {
+    st.track.as_ref().filter(|t| t.source.is_some()).map_or(0, |t| t.sources.saturating_sub(1).min(2))
+}
+/// How tall the front card is with the edges of the others.
+fn pile(st: &State) -> f32 {
+    CARD + edges(st) as f32 * EDGE
+}
+
 fn media(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let Some((at, t)) = st.track.as_ref().and_then(|t| Some((t.source?, t))).filter(|_| edges(st) > 0) else { return front(ui, r) };
+    let card = rect(r.x, r.y, r.w, CARD);
+    // From back to front, each a little narrower than the one before it.
+    for n in (1..=edges(st)).rev() {
+        let i = smooth_core::deck::turn(at, n as i32, t.sources);
+        let who = st.players.get(i).filter(|_| st.players.len() == t.sources).map(|p| player_name(st, &p.app));
+        let inset = n as f32 * 12.0;
+        let shown = rect(card.x + inset, card.bottom() + (n - 1) as f32 * EDGE, card.w - 2.0 * inset, EDGE);
+        ui.p.clip(rect(shown.x, shown.y + 2.0, shown.w, shown.h - 2.0));
+        ui.p.fill(rect(shown.x, card.y, shown.w, CARD + n as f32 * EDGE), 18.0, c.text.alpha(0.26 - 0.08 * n as f32));
+        ui.p.unclip();
+        let s = ui.spot(shown, who.as_deref().unwrap_or(tr("Another player")), 0.0, Act::Media(smooth_platform::media::Cmd::Source(i)));
+        (s.glow, s.tip) = (None, who);
+    }
+    ui.out.deck = Some(Deck { front: card, all: r, key: at });
+    // Here it only says what can be clicked.
+    ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
+    front(ui, card);
+    ui.p.unclip();
+}
+
+pub fn front(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
@@ -303,7 +338,11 @@ fn media(ui: &mut Ui, r: Rect) {
         let back = tabs(st).first().copied().unwrap_or_default();
         ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
-    let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
+    let mut artist = if t.artist.is_empty() { tr("Unknown artist").to_string() } else { t.artist.clone() };
+    if edges(st) > 0 {
+        artist = format!("{artist} · {}", player_name(st, &t.app));
+    }
+    let artist = artist.as_str();
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     if let Some(act) = open {
