@@ -660,6 +660,15 @@ fn hiding_note(l: &mut List, now: Hide) {
     }
 }
 
+fn shape(l: &mut List, now: Form, set: impl Fn(Form) -> Change) {
+    let items = [(tr("Pills"), Form::Pills), (tr("Joined"), Form::Joined), (tr("Taskbar"), Form::Full)];
+    l.pick(tr("Shape"), tr("In one piece they take less room"), &items.map(|(name, f)| (name, now == f, set(f))));
+}
+fn meters(l: &mut List, now: Meters, set: impl Fn(Meters) -> Change) {
+    let items = [(tr("Full"), Meters::Full), (tr("Compact"), Meters::Compact), (tr("Only the number"), Meters::Number)];
+    l.pick(tr("Meters"), tr("Memory, processor and the like"), &items.map(|(name, m)| (name, now == m, set(m))));
+}
+
 fn bar(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -672,12 +681,18 @@ fn bar(l: &mut List) {
                 Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| s.hide = (h != all).then_some(h)))
             });
             hiding_note(l, now);
+            let (now, all) = (cfg.bar.form_on(&key), cfg.bar.form);
+            shape(l, now, |f| {
+                let key = key.clone();
+                Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| s.form = (f != all).then_some(f)))
+            });
         }
         return;
     }
+    let some = |is: fn(Form) -> bool| is(cfg.bar.form) || st.choice().iter().any(|d| is(cfg.bar.form_on(&d.key)));
     l.section(tr("Position"));
     l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
-    if !cfg.bar.full() {
+    if some(|f| f != Form::Full) {
         l.amount(tr("Distance from the edge"), &format!("{} px", cfg.bar.distance as u32), cfg.bar.distance / Bar::DISTANCE_MAX, Slide::Distance);
     }
     l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -703,8 +718,8 @@ fn bar(l: &mut List) {
     let layout = |to: Layout| -> Change { Rc::new(move |c: &mut Config| c.bar.arrange(to)) };
     let now = cfg.bar.layout();
     l.pick(tr("Islands"), "", &[(tr("Middle"), Layout::Middle), (tr("As in Windows"), Layout::Windows)].map(|(name, to)| (name, now == Some(to), layout(to))));
-    l.pick(tr("Shape"), tr("In one piece they take less room"), picks!(cfg.bar.form, bar.form; tr("Pills") => Form::Pills, tr("Joined") => Form::Joined, tr("Taskbar") => Form::Full));
-    if !cfg.bar.joined() {
+    shape(l, cfg.bar.form, |f| Rc::new(move |c: &mut Config| c.bar.form = f));
+    if some(|f| !f.joined()) {
         l.pick(
             tr("Background behind the bar"),
             tr("One strip of glass from side to side"),
@@ -725,6 +740,13 @@ fn islands(l: &mut List) {
     if let Some(key) = only(l) {
         if !has_bar(l, &key) {
             return;
+        }
+        if cfg.bar.islands().any(|i| i.meter() && cfg.bar.is_on(i, &key)) && !cfg.bar.edge.upright() {
+            let all = cfg.bar.meters;
+            meters(l, cfg.bar.meters_on(&key), |m| {
+                let key = key.clone();
+                Rc::new(move |c: &mut Config| c.bar.on_screen(&key, |s| s.meters = (m != all).then_some(m)))
+            });
         }
         l.section(tr("On the bar of this screen"));
         for i in cfg.bar.islands().filter(|i| *i != Island::Pill && (*i != Island::Tray || cfg.bar.has_tray())) {
@@ -827,11 +849,7 @@ fn islands(l: &mut List) {
     }
     // On an upright bar there is only room for the compact form.
     if Island::ALL.iter().any(|i| i.meter() && cfg.bar.zone(*i).is_some()) && !cfg.bar.edge.upright() {
-        l.pick(
-            tr("Meters"),
-            tr("Memory, processor and the like"),
-            picks!(cfg.bar.meters, bar.meters; tr("Full") => Meters::Full, tr("Compact") => Meters::Compact, tr("Only the number") => Meters::Number),
-        );
+        meters(l, cfg.bar.meters, |m| Rc::new(move |c: &mut Config| c.bar.meters = m));
     }
     l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
     l.toggle(tr("An arrow for the other tray icons"), tr("Opens them next to the bar instead of in quick settings"), cfg.bar.tray_arrow, |c| {

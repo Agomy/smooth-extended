@@ -579,8 +579,19 @@ pub struct OnScreen {
     pub off: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hide: Option<Hide>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Form>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meters: Option<Meters>,
     /// Islands that are left out there.
     pub without: Vec<Island>,
+}
+
+impl Form {
+    /// The islands lie on glass they share.
+    pub fn joined(self) -> bool {
+        self != Form::Pills
+    }
 }
 
 impl Bar {
@@ -625,6 +636,12 @@ impl Bar {
     }
     pub fn hide_on(&self, screen: &str) -> Hide {
         self.screens.get(screen).and_then(|s| s.hide).unwrap_or(self.hide)
+    }
+    pub fn form_on(&self, screen: &str) -> Form {
+        self.screens.get(screen).and_then(|s| s.form).unwrap_or(self.form)
+    }
+    pub fn meters_on(&self, screen: &str) -> Meters {
+        self.screens.get(screen).and_then(|s| s.meters).unwrap_or(self.meters)
     }
     /// Whether an island that is on the bar is on that of this screen too.
     pub fn is_on(&self, i: Island, screen: &str) -> bool {
@@ -844,13 +861,6 @@ impl Bar {
     /// are so high that hardly an island would keep its place.
     pub fn floats(&self) -> bool {
         self.floating_panels || self.edge.upright()
-    }
-    /// The islands lie on glass they share.
-    pub fn joined(&self) -> bool {
-        self.form != Form::Pills
-    }
-    pub fn full(&self) -> bool {
-        self.form == Form::Full
     }
     /// How far an icon really grows: big ones have less room before they lie on their neighbours.
     pub fn grows(&self) -> f32 {
@@ -1867,6 +1877,12 @@ mod tests {
         assert_eq!((c.bar.is_on(Island::Disk, "desk"), c.bar.is_on(Island::Pill, "desk"), c.bar.is_on(Island::Disk, "tv")), (false, true, true));
         c.bar.on_screen("tv", |s| s.hide = None);
         assert!(!c.bar.screens.contains_key("tv"));
+        c.bar.on_screen("tv", |s| (s.form, s.meters) = (Some(Form::Full), Some(Meters::Number)));
+        let mut c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        (c.bar.form, c.bar.meters) = (Form::Joined, Meters::Compact);
+        assert_eq!(["tv", "desk", "new"].map(|s| c.bar.form_on(s)), [Form::Full, Form::Joined, Form::Joined]);
+        assert_eq!(["tv", "desk", "new"].map(|s| c.bar.meters_on(s)), [Meters::Number, Meters::Compact, Meters::Compact]);
+        c.bar.on_screen("tv", |s| (s.form, s.meters) = (None, None));
         c.bar.reset_layout();
         c.repair();
         assert!(c.bar.screens.is_empty());

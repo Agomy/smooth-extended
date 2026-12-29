@@ -4,7 +4,7 @@
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
 use crate::gfx::Gfx;
-use crate::glow::{self, Along, Glow, Light, Way};
+use crate::glow::{self, Glow, Light, Way};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -100,8 +100,8 @@ pub struct Shape {
     pub radius: f32,
 }
 
-/// The light in each form it can have, see `glow::Along`.
-type Forms = [OnceCell<CompositionNineGridBrush>; 3];
+/// The light in each form it can have, by `Open::index`.
+type Forms = [OnceCell<CompositionNineGridBrush>; 16];
 /// See `GlassStyle`: the forms of the light, how round it is, and the scale.
 type Form = (Rc<Forms>, f32, f32);
 
@@ -112,6 +112,11 @@ pub struct Open {
     pub top: bool,
     pub right: bool,
     pub bottom: bool,
+}
+impl Open {
+    fn index(self) -> usize {
+        [self.left, self.top, self.right, self.bottom].into_iter().fold(0, |all, o| all * 2 + o as usize)
+    }
 }
 /// How a piece grows out of a larger one that lies: with straight corners at that end, save for those at its closed sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -548,29 +553,19 @@ impl Glass {
     pub fn glow(&self, want: Option<Light>, spring: Option<Spring>, time: Duration) -> Result<()> {
         let mut slot = self.glow.borrow_mut();
         let Some(light) = want else { return slot.as_ref().map_or(Ok(()), |g| g.hide(time)) };
-        // In a row it lies along the two sides that are left to it. Around a round end it needs the round form.
-        let (open, way) = (self.open.get(), light.way());
-        let goes_on = match way {
-            Way::Right => open.right,
-            Way::Left => open.left,
-            Way::Down => open.bottom,
-        };
-        let along = match way {
-            _ if !self.bare.get() || light.is_tail() && !goes_on => Along::All,
-            Way::Down => Along::Sides,
-            _ => Along::Ends,
-        };
-        if let Some(old) = slot.take_if(|g| g.kind != (light.is_tail(), way, along)) {
+        // In a row it lies along the sides that are left to it, and around a round end.
+        let open = if self.bare.get() { self.open.get() } else { Open::default() };
+        if let Some(old) = slot.take_if(|g| g.kind != (light.is_tail(), light.way(), open)) {
             self.root.Children()?.Remove(&old.visual)?;
         }
         if slot.is_none() {
             let form = self.form.borrow();
             let Some((forms, round, scale)) = form.as_ref() else { return Ok(()) };
-            let form = &forms[along as usize];
+            let form = &forms[open.index()];
             if form.get().is_none() {
-                let _ = form.set(glow::form(&self.gfx, *scale, *round, along)?);
+                let _ = form.set(glow::form(&self.gfx, *scale, *round, open)?);
             }
-            let g = Glow::new(&self.gfx, form.get().unwrap(), along, &self.props, *scale, light)?;
+            let g = Glow::new(&self.gfx, form.get().unwrap(), open, &self.props, *scale, light)?;
             self.root.Children()?.InsertAbove(&g.visual, &self.rim)?;
             *slot = Some(g);
         }

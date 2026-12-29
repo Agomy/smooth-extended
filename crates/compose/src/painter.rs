@@ -437,7 +437,7 @@ impl<'a> Painter<'a> {
         }
     }
     /// The light of `glow::Glow` around `a`, for pictures; without a radius only along the two edges it runs beside.
-    pub fn glow(&mut self, a: Rect, radius: Option<f32>, what: crate::glow::Light) {
+    pub fn glow(&mut self, a: Rect, radius: f32, open: crate::Open, what: crate::glow::Light) {
         use crate::glow::{light, Way, REACH};
         const STEP: f32 = 0.5;
         let (from, to) = match what.way() {
@@ -446,24 +446,21 @@ impl<'a> Painter<'a> {
             Way::Down => ((a.x, a.y - REACH), (a.x, a.bottom() + REACH)),
         };
         let all = what.gradient(if what.way() == Way::Down { a.h } else { a.w });
-        let wide = match radius {
-            Some(_) => a,
-            None => {
-                let (x, y) = if what.way() == Way::Down { (REACH, 0.0) } else { (0.0, REACH) };
-                self.clip(a.inset(-x, -y));
-                a.inset(-2.0 * y, -2.0 * x)
-            }
+        // Where it goes on as another piece the edge is far away, and nothing shows past the end.
+        let grown = |on: f32, off: f32| {
+            let [left, top, right, bottom] = [open.left, open.top, open.right, open.bottom].map(|o| if o { on } else { off });
+            Rect { x: a.x - left, y: a.y - top, w: a.w + left + right, h: a.h + top + bottom }
         };
+        self.clip(grown(0.0, REACH));
+        let wide = grown(2.0 * REACH + radius, 0.0);
         for i in -18..26 {
             let d = i as f32 * STEP + STEP / 2.0;
-            let q = radius.map_or(0.0, |r| (r + d).max(0.0));
+            let q = (radius + d).max(0.0);
             if let Some(b) = self.gradient(&all.map(|(at, c)| (at, c.alpha(c.a * light(d)))), from, to) {
                 unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(wide.inset(-d, -d)), radiusX: q, radiusY: q }, &b, STEP, None) }
             }
         }
-        if radius.is_none() {
-            self.unclip();
-        }
+        self.unclip();
     }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
         if let Some(b) = self.brush(col) {

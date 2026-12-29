@@ -15,7 +15,8 @@ use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::blink::{Blinks, REST};
 use smooth_core::color::Color;
 use smooth_core::config::{
-    Agents, AppsAs, AppsOn, Backing, Config, Corner, DiskShows, Edge, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn, Theme, Tile,
+    Agents, AppsAs, AppsOn, Backing, Bar, Config, Corner, DiskShows, Edge, Form, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn,
+    Theme, Tile,
 };
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::{comma, pair, tr};
@@ -2810,7 +2811,7 @@ impl App {
     fn near(&self, s: &Overlay) -> bool {
         // The pill of an upright bar can be much deeper than the others.
         let on_it = s.edge.upright() && matches!(self.hover, Some((w, Slot::Bar(_), _)) if w == s.input);
-        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + crate::layout::off(&self.st)) * s.scale)
+        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + crate::layout::off(&self.st, s.m.id)) * s.scale)
     }
 
     fn power(&mut self) -> bool {
@@ -3769,7 +3770,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            let hides: Vec<Hide> = self.st.displays.iter().map(|d| c.bar.hide_on(&d.key)).collect();
+            let hides: Vec<(Hide, Form)> = self.st.displays.iter().map(|d| (c.bar.hide_on(&d.key), c.bar.form_on(&d.key))).collect();
             let keys = (g.win_key, c.search.windows_start, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.search_key);
             (hides, g.replace_taskbar, keys, c.home.notifications, c.bar.reserve_space, c.bar.hide, (c.bar.backing, c.bar.form))
         };
@@ -3854,7 +3855,9 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if self.dash.is_some() && (was.bar.distance, was.bar.form) != (now.bar.distance, now.bar.form) {
+        let shapes = |b: &Bar| (b.form, self.st.displays.iter().map(|d| b.form_on(&d.key)).collect::<Vec<_>>());
+        let moved = (was.bar.distance, shapes(&was.bar)) != (now.bar.distance, shapes(&now.bar));
+        if self.dash.is_some() && moved {
             // The bar takes another part of the screen.
             self.later(Tick::Dash, 300);
         }

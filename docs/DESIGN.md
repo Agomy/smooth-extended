@@ -304,7 +304,11 @@ dragged, while it is deeper than the row (the pill for a notification, any islan
 behind all that. What grows out of a row that lies *stands* on it (`Glass::stand`): its corners there are straight, except at a round end of the
 plate. Plates and islands ride on carriers that all move alike, so the bar leaves as one piece.
 
-How far a song is shows as light around the pill, `Light::Fill`. In a row it lies along two edges only, since the others belong to the neighbours.
+The form and how much the meters show can differ from screen to screen (`OnScreen`), so whoever places something asks
+`State::form_on` and `State::meters_on` for that screen, never the config.
+
+How far a song is shows as light around the pill, `Light::Fill`. In a row it leaves out the sides where a neighbour goes on
+(`Open`), and goes around the round ends.
 When our tray host forwards an app bar message to Explorer, it re-allocates the shared `APPBARDATA` block for Explorer's process and
 copies Explorer's updated rectangle back, so in-process, elevated, and third-party app bars work without spawning helper processes.
 

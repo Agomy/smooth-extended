@@ -5,11 +5,11 @@ use crate::state::*;
 use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::painter::Shared;
-use smooth_compose::{Bitmap, Gfx, Light, Painter, Way};
+use smooth_compose::{Bitmap, Gfx, Open, Painter};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::bluetooth::DeviceKind;
 use smooth_core::color::{rgb, Color, Contrast};
-use smooth_core::config::{Agents, AppsAs, AtRest, Backing, Config, Edge, Engine, Island, Layout, Several, Showing, StartButton, StartSize};
+use smooth_core::config::{Agents, AppsAs, AtRest, Backing, Config, Edge, Engine, Form, Island, Layout, Several, Showing, StartButton, StartSize};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Day, Hour, Sky, Town, Weather};
@@ -859,8 +859,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
             p.mirror(false);
         }
         if let Some(g) = out.glow {
-            let straight = matches!(w, What::Island(i) if in_a_row(st, p.shared(), ctx, *i, g));
-            p.glow(rect(0.0, 0.0, r.w, r.h), (!straight).then(|| views::radius(st, w, (r.w, r.h))), g);
+            let open = if let What::Island(i) = w { open_in_row(st, p.shared(), ctx, *i) } else { Open::default() };
+            p.glow(rect(0.0, 0.0, r.w, r.h), views::radius(st, w, (r.w, r.h)), open, g);
         }
         for (r, t, s) in out.marquee.iter().chain(&out.verse) {
             p.mirror(st.rtl);
@@ -905,17 +905,17 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
     });
     out
 }
-/// Does the light of an island lie along two of its edges only, as in `Glass::glow`?
-fn in_a_row(st: &State, sh: &Shared, mut ctx: Ctx, i: Island, light: Light) -> bool {
+/// Where an island goes on as another one, as in `Overlay::join`.
+fn open_in_row(st: &State, sh: &Shared, mut ctx: Ctx, i: Island) -> Open {
     let row = layout::islands(st, sh, &mut ctx, None);
-    let Some(r) = row.iter().find(|p| p.0 == i).map(|p| p.1) else { return false };
-    let Some(p) = layout::plates(st, sh, &ctx, &row).into_iter().map(|p| p.1).find(|p| p.contains(r.cx(), r.cy())) else { return false };
-    let left = match light.way() {
-        Way::Right => p.right() - r.right(),
-        Way::Left => r.x - p.x,
-        Way::Down => p.bottom() - r.bottom(),
-    };
-    st.cfg.bar.edge.turn((r.w, r.h)).1 <= views::bar::PILL_H && (!light.is_tail() || left > 0.5)
+    let Some(r) = row.iter().find(|p| p.0 == i).map(|p| p.1) else { return Open::default() };
+    let plate = layout::plates(st, sh, &ctx, &row).into_iter().map(|p| p.1).find(|p| p.contains(r.cx(), r.cy()));
+    let (edge, full) = (st.cfg.bar.edge, st.form_on(ctx.monitor) == Form::Full);
+    match plate.filter(|_| edge.turn((r.w, r.h)).1 <= views::bar::PILL_H) {
+        None => Open::default(),
+        Some(p) if edge.upright() => Open { top: full || r.y > p.y + 0.5, bottom: full || r.bottom() < p.bottom() - 0.5, ..Default::default() },
+        Some(p) => Open { left: full || r.x > p.x + 0.5, right: full || r.right() < p.right() - 0.5, ..Default::default() },
+    }
 }
 /// Where that would be opened from: its island, or one of the apps.
 fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
@@ -974,9 +974,9 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         }
         match list.first() {
             None => {
-                let whole = st.cfg.bar.backing == Backing::Always && !st.cfg.bar.joined();
+                let whole = st.cfg.bar.backing == Backing::Always && !st.form_on(ctx.monitor).joined();
                 if whole {
-                    let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st) + 4.0 });
+                    let r = edge.place((w, h), Seat { at: -4.0, len: edge.turn((w, h)).0 + 8.0, off: -4.0, deep: layout::strip(st, ctx.monitor) + 4.0 });
                     p.fill_gradient(r, 0.0, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
                     p.stroke(r, 0.0, 1.0, st.pal.rim.0);
                 }
@@ -988,7 +988,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 };
                 let plates: Vec<Rect> = layout::plates(st, sh, &ctx, &all).into_iter().map(|p| p.1.offset(cut.0, cut.1)).collect();
                 for r in &plates {
-                    if st.cfg.bar.full() {
+                    if st.form_on(ctx.monitor) == Form::Full {
                         let s = edge.seat((w, h), *r);
                         glass(p, st, edge.place((w, h), Seat { at: s.at - 4.0, len: s.len + 8.0, off: -4.0, deep: s.deep + 4.0 }), 0.0);
                     } else {

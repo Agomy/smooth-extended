@@ -2,6 +2,7 @@
 //!
 //! Its form is painted once and stretched like the shadow; how far it goes and its colour are a gradient behind that.
 use crate::gfx::Gfx;
+use crate::glass::Open;
 use crate::glass::{drive, fade, ui_color};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::Color;
@@ -30,14 +31,6 @@ pub enum Way {
     Right,
     Left,
     Down,
-}
-/// Where it lies.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Along {
-    All,
-    /// Only the upper and the lower edge, or only the two sides: a piece between others has no more of its own.
-    Ends,
-    Sides,
 }
 /// What the light says.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,8 +91,9 @@ pub fn colors(c: Color) -> [Color; 3] {
     [c.alpha(c.a * 0.75), c, c.alpha(0.0)]
 }
 
-/// The form of the light in white, for any size of glass. `round`: 1 for round corners, 0 for square ones.
-pub(crate) fn form(gfx: &Rc<Gfx>, scale: f32, round: f32, along: Along) -> Result<CompositionNineGridBrush> {
+/// The form of the light in white, for any size of glass. `round`: 1 for round corners, 0 for square ones. `open`: where the
+/// glass goes on as another piece there is no edge to light, and no corner.
+pub(crate) fn form(gfx: &Rc<Gfx>, scale: f32, round: f32, open: Open) -> Result<CompositionNineGridBrush> {
     let inset = ((REACH + CORNER * round.max(DEPTH / CORNER)) * scale).round();
     let (n, edge) = (inset as u32 * 2 + 2, REACH * scale);
     let half = n as f32 / 2.0;
@@ -107,12 +101,17 @@ pub(crate) fn form(gfx: &Rc<Gfx>, scale: f32, round: f32, along: Along) -> Resul
     let mut px = Vec::with_capacity((n * n * 4) as usize);
     for y in 0..n {
         for x in 0..n {
-            let (qx, qy) = ((x as f32 + 0.5 - half).abs() - half + edge + corner, (y as f32 + 0.5 - half).abs() - half + edge + corner);
-            let d = match along {
-                Along::All => qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner,
-                Along::Ends => qy - corner,
-                Along::Sides => qx - corner,
+            let from = |at: u32, before: bool, after: bool| {
+                let at = at as f32 + 0.5 - half;
+                let far = if at < 0.0 { before } else { after };
+                if far {
+                    f32::MIN
+                } else {
+                    at.abs() - half + edge + corner
+                }
             };
+            let (qx, qy) = (from(x, open.left, open.right), from(y, open.top, open.bottom));
+            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
             px.extend_from_slice(&[(light(d / scale) * 255.0).round() as u8; 4]);
         }
     }
@@ -133,13 +132,13 @@ pub struct Glow {
     colors: Cell<[Color; 3]>,
     on: Cell<bool>,
     /// What it was made for: whether it is a tail, which way it goes, and where it lies.
-    pub(crate) kind: (bool, Way, Along),
+    pub(crate) kind: (bool, Way, Open),
     scale: f32,
 }
 
 impl Glow {
     /// `glass`: the numbers of the shape it follows.
-    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, along: Along, glass: &CompositionPropertySet, scale: f32, light: Light) -> Result<Glow> {
+    pub(crate) fn new(gfx: &Gfx, form: &CompositionNineGridBrush, open: Open, glass: &CompositionPropertySet, scale: f32, light: Light) -> Result<Glow> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
         props.InsertScalar(h!("amount"), 0.0)?;
@@ -154,10 +153,9 @@ impl Glow {
         visual.SetOpacity(0.0)?;
         visual.StartAnimation(h!("Offset"), &expr(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r}, 0)"))?)?;
         visual.StartAnimation(h!("Size"), &expr(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0))?)?;
-        match along {
-            Along::All => {}
-            Along::Ends => visual.SetClip(&c.CreateInsetClipWithInsets(r, 0.0, r, 0.0)?)?,
-            Along::Sides => visual.SetClip(&c.CreateInsetClipWithInsets(0.0, r, 0.0, r)?)?,
+        if open != Open::default() {
+            let [left, top, right, bottom] = [open.left, open.top, open.right, open.bottom].map(|o| if o { r } else { 0.0 });
+            visual.SetClip(&c.CreateInsetClipWithInsets(left, top, right, bottom)?)?;
         }
         let line = c.CreateLinearGradientBrush()?;
         let way = light.way();
@@ -189,7 +187,7 @@ impl Glow {
         brush.SetSource(&line)?;
         brush.SetMask(form)?;
         visual.SetBrush(&brush)?;
-        Ok(Glow { visual, props, stops, amount: RefCell::new(Animated::new(0.0)), colors: Cell::new(cols), on: Cell::new(false), kind: (light.is_tail(), way, along), scale })
+        Ok(Glow { visual, props, stops, amount: RefCell::new(Animated::new(0.0)), colors: Cell::new(cols), on: Cell::new(false), kind: (light.is_tail(), way, open), scale })
     }
     /// Fill it so far. Small steps are just taken, larger ones glide.
     pub fn show(&self, gfx: &Gfx, light: Light, spring: Option<Spring>, time: Duration) -> Result<()> {

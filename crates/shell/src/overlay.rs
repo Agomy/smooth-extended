@@ -11,7 +11,7 @@ use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Open, Shape, Stand, Thumbs, Way};
 use smooth_core::color::Color;
-use smooth_core::config::{Backing, Corner, Edge, Island, StartAt, SwitcherAt, TrayDrop, Zone};
+use smooth_core::config::{Backing, Corner, Edge, Form, Island, StartAt, SwitcherAt, TrayDrop, Zone};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -351,7 +351,7 @@ impl Overlay {
             show,
             reach: if edge.upright() { m.w } else { m.h },
             edge,
-            depth: layout::strip(st),
+            depth: layout::strip(st, m.id),
             input,
             input_bounds: (0, 0, 1, 1),
             gfx: gfx.clone(),
@@ -481,7 +481,7 @@ impl Overlay {
             self.forget_strip();
             return;
         }
-        let deep = (layout::strip(st) * self.scale).round() as i32;
+        let deep = (layout::strip(st, self.m.id) * self.scale).round() as i32;
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, self.edge, deep);
     }
     /// Reserve the strip again if Explorer dropped it from this screen's work area. As a new one, since the old one may still
@@ -491,7 +491,7 @@ impl Overlay {
         if self.strip.is_none() || !smooth_platform::taskbar::calm(Duration::from_secs(1)) {
             return;
         }
-        let deep = (layout::strip(st) * self.scale).round() as i32;
+        let deep = (layout::strip(st, self.m.id) * self.scale).round() as i32;
         let Some(work) = smooth_platform::taskbar::work_area(self.m.id) else { return };
         if ask_again(&mut self.strip_tries, smooth_platform::taskbar::strip_uncovered(work, &self.m, self.edge, deep)) {
             self.strip = None;
@@ -500,7 +500,7 @@ impl Overlay {
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {
-        let r = strip_rect(&self.m, self.edge, ((layout::off(st) + views::bar::PILL_H) * self.scale).round() as i32);
+        let r = strip_rect(&self.m, self.edge, ((layout::off(st, self.m.id) + views::bar::PILL_H) * self.scale).round() as i32);
         (r.left, r.top, r.right, r.bottom)
     }
     pub fn forget_strip(&mut self) {
@@ -515,12 +515,12 @@ impl Overlay {
             Backing::Filled => self.filled,
             Backing::Always => !self.kept_off,
         };
-        wanted && self.side == Side::Here && !st.cfg.bar.joined()
+        wanted && self.side == Side::Here && !st.form_on(self.m.id).joined()
     }
     /// All that is kept free for the bar, in pixels: exactly as deep as `reserve` has it, or a line of the desktop would show.
     /// `over`: so much larger on all sides but the one towards the windows.
     fn band_place(&self, st: &State, over: f32) -> Rect {
-        let (all, deep) = (self.whole_screen(), (layout::strip(st) * self.scale).round());
+        let (all, deep) = (self.whole_screen(), (layout::strip(st, self.m.id) * self.scale).round());
         self.edge.place(all, Seat { at: -over, len: self.edge.turn(all).0 + 2.0 * over, off: -over, deep: deep + over })
     }
     /// Is this point, in units of the interface, on the bar while that is one piece? There may be no island there.
@@ -535,7 +535,7 @@ impl Overlay {
     fn feel(&self, st: &State) -> Result<()> {
         let live = matches!(self.style.backdrop, Backdrop::Live) && self.side == Side::Here;
         if live {
-            let (all, off) = (self.whole_screen(), (layout::strip(st) + REACH - 2.0) * self.scale);
+            let (all, off) = (self.whole_screen(), (layout::strip(st, self.m.id) + REACH - 2.0) * self.scale);
             let r = self.edge.place(all, Seat { at: self.edge.turn(all).0 / 2.0, off, ..Default::default() });
             self.feeler.SetOffset(Vector3 { X: r.x.round(), Y: r.y.round(), Z: 0.0 })?;
             if let (Err(_), Ok(b)) = (self.feeler.Brush(), self.gfx.compositor.CreateHostBackdropBrush()) {
@@ -564,7 +564,7 @@ impl Overlay {
             }
         }
         // Islands that are leaving stay as they are.
-        if self.side != Side::Gone && !st.cfg.bar.joined() {
+        if self.side != Side::Gone && !st.form_on(self.m.id).joined() {
             for (i, s) in &self.bar {
                 // A panel, a message that reaches out of the strip and what hangs on the pointer have glass of their own.
                 let flat = matches!(s.what, What::Island(_)) && self.edge.turn((s.rect.w, s.rect.h)).1 <= views::bar::PILL_H && held != Some(*i);
@@ -588,7 +588,7 @@ impl Overlay {
         let grow = self.edge.anchor();
         for (z, r) in want {
             let a = px(*r, self.scale);
-            let shape = if st.cfg.bar.full() {
+            let shape = if st.form_on(self.m.id) == Form::Full {
                 // Its rim shows only towards the windows. The other sides are just beyond the screen.
                 let s = self.edge.seat(self.whole_screen(), a);
                 let over = 4.0;
@@ -626,7 +626,7 @@ impl Overlay {
     }
     /// What is in a joined row has no glass of its own, only lines between them.
     fn join(&self, cx: &Cx, held: Option<Island>, time: Duration) -> Result<()> {
-        let (st, edge, off) = (cx.st, self.edge, layout::off(cx.st));
+        let (st, edge, off) = (cx.st, self.edge, layout::off(cx.st, self.m.id));
         let way = match edge.upright() {
             true => Way::Down,
             false if st.rtl => Way::Left,
@@ -647,9 +647,13 @@ impl Overlay {
             }
             // A panel, or the pill with a notification, stands on the row as long as it is in it.
             let stands = plate.filter(|_| !bare && !edge.upright());
-            s.glass.stand(stands.map(|_| Stand { top: edge == Edge::Top, line: !st.cfg.bar.full() }))?;
+            s.glass.stand(stands.map(|_| Stand { top: edge == Edge::Top, line: st.form_on(self.m.id) != Form::Full }))?;
             // Straight towards every part of the row, even one that is out of it right now.
+            let full = bare && st.form_on(self.m.id) == Form::Full;
             let sides = plate.filter(|_| bare || stands.is_some()).map_or(Open::default(), |p| match edge.upright() {
+                // That has no round ends.
+                true if full => Open { top: true, bottom: true, ..Default::default() },
+                false if full => Open { left: true, right: true, ..Default::default() },
                 true => Open { top: s.rect.y > p.y + 0.5, bottom: s.rect.bottom() < p.bottom() - 0.5, ..Default::default() },
                 false => Open { left: s.rect.x > p.x + 0.5, right: s.rect.right() < p.right() - 0.5, ..Default::default() },
             });
@@ -727,7 +731,7 @@ impl Overlay {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1 = edge.slide(p.1, layout::alone(st, self.ctx, edge.turn((p.1.w, p.1.h)).0));
                 // Without the bar it does not stick to the edge.
-                let (x, y) = edge.inward(st.cfg.bar.distance - layout::off(st));
+                let (x, y) = edge.inward(st.cfg.bar.distance - layout::off(st, self.m.id));
                 p.1 = p.1.offset(x, y);
             }
         }
@@ -739,7 +743,7 @@ impl Overlay {
                 p.1 = edge.slide(p.1, (at - len / 2.0).clamp(0.0, (all - len).max(0.0)));
             }
         }
-        self.depth = layout::strip(st);
+        self.depth = layout::strip(st, self.m.id);
         if self.whole(st) {
             let (x, y) = edge.inward(-layout::sink(st));
             for (_, r) in places.iter_mut().filter(|p| edge.upright() || p.1.h <= views::bar::PILL_H) {
@@ -855,7 +859,7 @@ impl Overlay {
             self.leaving.push((s, c));
         }
 
-        if st.cfg.bar.joined() {
+        if st.form_on(self.m.id).joined() {
             self.join(&cx, held.map(|h| h.0), if first || unseen { Duration::ZERO } else { motion.content_in() })?;
         }
         self.unite(st, motion, held.map(|h| h.0))?;
@@ -1162,7 +1166,7 @@ impl Overlay {
             });
         }
         for (_, _, _, r) in self.plates.iter().filter(|_| self.side == Side::Here) {
-            let round = if st.cfg.bar.full() { 0.0 } else { views::radius(st, &What::Island(Island::Status), (r.w, r.h)) };
+            let round = if st.form_on(self.m.id) == Form::Full { 0.0 } else { views::radius(st, &What::Island(Island::Status), (r.w, r.h)) };
             let r = px(*r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (round * k) as i32));
         }
@@ -1194,13 +1198,13 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The first and the last one
     /// have all of their corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
-        let (screen, margin) = ((self.ctx.w, self.ctx.h), layout::margin(st) + 1.0);
+        let (screen, margin) = ((self.ctx.w, self.ctx.h), layout::margin(st, self.m.id) + 1.0);
         let (s, whole) = (self.seat(r), self.edge.turn(screen).0);
         let (mut from, mut to, mut deep) = (s.at, s.end(), s.off + s.deep / 2.0);
         if i == Island::Pill && self.edge.upright() {
             // All of its place in the column, or the pill would lie down and get up again under a pointer that is still.
             let half = views::bar::pill_slot(st, &self.gfx.shared) / 2.0;
-            (from, to, deep) = (from.min(s.middle() - half), to.max(s.middle() + half), s.off.min(layout::off(st)) + views::bar::PILL_H);
+            (from, to, deep) = (from.min(s.middle() - half), to.max(s.middle() + half), s.off.min(layout::off(st, self.m.id)) + views::bar::PILL_H);
         }
         if from < margin {
             from = 0.0;

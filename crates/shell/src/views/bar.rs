@@ -52,7 +52,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         let h = match i {
             Island::Pill if down => PILL_H,
             Island::Pill => pill_height(st, ctx.monitor),
-            _ => height(st),
+            _ => height(st, ctx.monitor),
         };
         Flow { ui, sh, c: st.pal, x: 0.0, from: 0.0, h, down }
     }
@@ -129,8 +129,8 @@ pub fn pill_width(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
     f.x.ceil()
 }
 /// How thick all but the pill are. In one piece they are all alike.
-pub fn height(st: &State) -> f32 {
-    if st.cfg.bar.joined() {
+pub fn height(st: &State, monitor: isize) -> f32 {
+    if st.form_on(monitor).joined() {
         PILL_H
     } else {
         H
@@ -148,7 +148,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
     if let Some(whole) = whole(st, i, ctx.monitor) {
         let a = ui.p.area();
         // In one piece with others it lights up from line to line. The glass cuts off what is outside of its own shape.
-        let round = if st.cfg.bar.joined() && a.h <= PILL_H { 0.0 } else { super::radius(st, &What::Island(i), (a.w, a.h)) };
+        let round = if st.form_on(ctx.monitor).joined() && a.h <= PILL_H { 0.0 } else { super::radius(st, &What::Island(i), (a.w, a.h)) };
         let s = ui.spot(a, &whole.0, round, whole.1);
         let toast = st.toast.as_ref().filter(|_| i == Island::Pill && st.pill(ctx.monitor) == Pill::Toast);
         s.alt = toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar)));
@@ -164,7 +164,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             Island::Gear => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             // What was left out, and which number it is.
-            i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
+            i if i.meter() && (upright || st.meters_on(ctx.monitor) != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
             Island::ScreenTime | Island::Github if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
             Island::Pill if st.pill(ctx.monitor) != Pill::Idle => None,
             Island::Pill if st.cfg.pill.at_rest == AtRest::Dot => Some(s.label.clone()),
@@ -173,7 +173,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         };
     }
     // At a round end of a row there is more room than it needs, and it is in the middle of that.
-    let more = if st.cfg.bar.joined() && (i != Island::Pill || !st.pill_lies(ctx.monitor)) {
+    let more = if st.form_on(ctx.monitor).joined() && (i != Island::Pill || !st.pill_lies(ctx.monitor)) {
         let along = |s| st.cfg.bar.edge.turn(s).0;
         ((along(ui.p.size) - along(size(st, sh, ctx, i))) / 2.0).max(0.0)
     } else {
@@ -193,11 +193,12 @@ pub fn meters(st: &State) -> [(u32, String); 5] {
 /// Those with a curve. It moves on even then.
 pub fn curves(st: &State) -> u32 {
     use super::topic::*;
-    match st.cfg.bar.meters {
-        _ if st.cfg.bar.edge.upright() => 0,
-        Meters::Full if gpu(st).1 == GpuShows::Load => CPU | GPU,
-        Meters::Full => CPU,
-        _ => 0,
+    // One screen with curves is enough.
+    let full = st.cfg.bar.meters == Meters::Full || st.cfg.bar.screens.values().any(|s| s.meters == Some(Meters::Full));
+    match gpu(st).1 {
+        _ if !full || st.cfg.bar.edge.upright() => 0,
+        GpuShows::Load => CPU | GPU,
+        _ => CPU,
     }
 }
 /// The letter of all drives together.
@@ -687,7 +688,7 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     // Round ends need room that straight ones do not.
-    let joined = st.cfg.bar.joined();
+    let joined = st.form_on(ctx.monitor).joined();
     let beside = |f: &Flow, w: f32| if joined { 8.0 } else { (f.h - w) / 2.0 };
     let day = Date::of(st.now);
     match i {
@@ -840,7 +841,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     }
     let form = match i.meter() {
         true if f.down => Meters::Compact,
-        true => st.cfg.bar.meters,
+        true => st.meters_on(ctx.monitor),
         false => Meters::Full,
     };
     // A ring is as far from the round end as from the edges.
