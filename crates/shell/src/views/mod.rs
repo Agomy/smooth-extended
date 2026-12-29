@@ -76,6 +76,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Welcome(_) => smooth_core::APP.into(),
         What::Switcher => tr("Switch windows").into(),
         What::Menu(Menu::Uninstall(id)) => menu::question(st, id),
+        What::Menu(Menu::RestartExplorer) => tr("Restart Explorer?").into(),
         What::Menu(Menu::End(p)) => menu::ending(st, p),
         What::Menu(Menu::Reset(p)) => settings::reset(*p).0.into(),
         What::Menu(Menu::Keyboard) => tr("Keyboard language").into(),

@@ -144,7 +144,21 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Uninstall(id.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Program(p) => {
-            let mut v = vec![i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.exe.clone()))];
+            let mut v = vec![];
+            // That one is also the desktop: to end it would take that away, but it can be started anew.
+            let explorer = p.exe.eq_ignore_ascii_case(&smooth_platform::util::explorer());
+            if explorer {
+                v.push(i(g::ADD, tr("New window"), Act::NewWindow(smooth_core::tasks::EXPLORER.into())));
+            }
+            let windows = st.windows_of_program(p);
+            if !windows.is_empty() {
+                v.push(i(g::CLOSE, if windows.len() > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseWindows(windows)));
+            }
+            if explorer {
+                v.extend([None, i(g::RESTART, tr("Restart Explorer…"), Act::Open(What::Menu(Menu::RestartExplorer)))]);
+                return v;
+            }
+            v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.exe.clone())));
             if may_end(p) {
                 v.extend([None, bad(g::STOP, tr("End task"), Act::Open(What::Menu(Menu::End(p.clone()))))]);
             }
@@ -155,6 +169,13 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let does = Act::Set(std::rc::Rc::new(move |c| *c = c.reset(&keys)));
             vec![says(QUESTION, what.into()), says(NOTE, tr("What you pinned, hid or named stays").into()), None, bad(g::RESTART, tr("Reset"), does), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
+        Menu::RestartExplorer => vec![
+            says(QUESTION, tr("Restart Explorer?").into()),
+            says(NOTE, tr("Open folder windows will close").into()),
+            None,
+            i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
+            i(g::CLOSE, tr("Cancel"), Act::None),
+        ],
         Menu::End(p) => {
             let lost = says(NOTE, tr("What is not saved in it is lost").into());
             vec![says(QUESTION, ending(st, p)), lost, None, bad(g::STOP, tr("End task"), Act::EndProgram(p.clone())), i(g::CLOSE, tr("Cancel"), Act::None)]

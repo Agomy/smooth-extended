@@ -270,6 +270,7 @@ impl App {
                     self.say(tr("Windows did not allow it"), "");
                 }
             }
+            Act::CloseWindows(all) => all.into_iter().for_each(wins::close),
             Act::EndProgram(p) => {
                 if !stats::end(&p) {
                     self.say(tr("Windows did not allow it"), &self.st.app_name(&p.exe));

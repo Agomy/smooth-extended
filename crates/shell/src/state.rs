@@ -126,6 +126,7 @@ pub enum Menu {
     /// One from the list of those that take the most, and the question before it is ended. The list may look different by then.
     Program(os::stats::Process),
     End(os::stats::Process),
+    RestartExplorer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +280,7 @@ pub enum Act {
     EndTask(String),
     EndProcess(u32),
     EndProgram(os::stats::Process),
+    CloseWindows(Vec<isize>),
     Window(isize),
     ShowDesktop,
     /// Go to that virtual desktop, or look at the windows of all of them when it is on show already.
@@ -597,6 +599,19 @@ impl TrayDrag {
     }
 }
 
+/// The programs that take the most of something, and which colour each has.
+#[derive(Clone, Debug, Default)]
+pub struct List {
+    pub programs: Vec<os::stats::Process>,
+    pub colours: smooth_core::parts::Colours,
+}
+impl List {
+    pub fn set(&mut self, programs: Vec<os::stats::Process>) {
+        self.colours.list(programs.iter().map(|p| p.exe.as_str()));
+        self.programs = programs;
+    }
+}
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -684,12 +699,15 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    /// The same for each core.
+    pub cores: Vec<VecDeque<os::stats::Core>>,
     /// The load of the graphics card that is shown.
     pub gpu: smooth_core::gpu::Past,
     pub traffic: VecDeque<(f32, f32)>,
     /// Those to choose from, as they were when somebody last wanted to.
     pub adapters: Vec<os::stats::Adapter>,
-    pub top: Vec<os::stats::Process>,
+    /// The programs that take the most of something, for the panels that are open.
+    pub lists: HashMap<os::stats::By, List>,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -900,10 +918,11 @@ impl State {
             keyboard_until: None,
             stats: Default::default(),
             cpu: Default::default(),
+            cores: vec![],
             gpu: Default::default(),
             traffic: Default::default(),
             adapters: vec![],
-            top: vec![],
+            lists: Default::default(),
             notes: vec![],
             notes_denied: false,
             unfolded: None,
@@ -1236,6 +1255,14 @@ impl State {
         }
         let of = |key: &String| (0..self.tray.len()).filter(|i| self.tray[*i].available() && self.tray[*i].pin_key == *key).collect::<Vec<_>>();
         bar.tray_pins.iter().flat_map(of).collect()
+    }
+    /// The programs that take the most of this.
+    pub fn list(&self, by: os::stats::By) -> &[os::stats::Process] {
+        self.lists.get(&by).map_or(&[], |l| &l.programs)
+    }
+    /// The windows of a program from such a list and of all that works for it, front to back.
+    pub fn windows_of_program(&self, p: &os::stats::Process) -> Vec<isize> {
+        self.wins.iter().filter(|w| p.all.iter().any(|i| i.pid == w.pid)).map(|w| w.hwnd).collect()
     }
     /// The names of the graphics cards. Two of the same model cannot be told apart.
     pub fn cards(&self) -> Vec<&str> {

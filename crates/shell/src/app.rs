@@ -54,6 +54,18 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
     }
 }
 
+/// What the programs in the panel of an island are listed by.
+fn listed(i: Island) -> Option<stats::By> {
+    Some(match i {
+        Island::Memory => stats::By::Memory,
+        Island::Cpu => stats::By::Cpu,
+        Island::Gpu => stats::By::Gpu,
+        Island::Network => stats::By::Network,
+        Island::Disk => stats::By::Disk,
+        _ => return None,
+    })
+}
+
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -941,13 +953,8 @@ impl App {
                     gpu: card || gpu,
                     card: self.st.cfg.bar.card.clone(),
                     celsius: card || gpu && self.st.cfg.bar.gpu == GpuShows::Temperature,
-                    top: match widget {
-                        Some(Island::Memory) => Some(stats::By::Memory),
-                        Some(Island::Cpu) => Some(stats::By::Cpu),
-                        Some(Island::Gpu) => Some(stats::By::Gpu),
-                        _ => None,
-                    }
-                    .map(|by| (by, self.st.wins.iter().map(|w| w.pid).collect())),
+                    tops: widget.and_then(listed).into_iter().collect(),
+                    windows: self.st.wins.iter().map(|w| w.pid).collect(),
                 };
                 let _ = self.to.stats.send(Some(ask));
             }
@@ -1707,9 +1714,18 @@ impl App {
                     self.after(Tick::Cover, 300);
                 }
             }
-            Msg::Stats(s, top) => {
+            Msg::Stats(s, lists) => {
                 let was = views::bar::meters(st);
                 st.cpu.push_back(s.cpu);
+                if st.cores.len() != s.cores.len() {
+                    st.cores = vec![Default::default(); s.cores.len()];
+                }
+                for (all, v) in st.cores.iter_mut().zip(&s.cores) {
+                    all.push_back(*v);
+                    while all.len() > 60 {
+                        all.pop_front();
+                    }
+                }
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 st.gpu.next(s.gpus.iter().map(|g| (g.id, g.load)), 60);
                 while st.cpu.len() > 60 {
@@ -1719,8 +1735,13 @@ impl App {
                     st.traffic.pop_front();
                 }
                 st.stats = s;
-                if let Some(t) = top {
-                    st.top = t;
+                // They may have been asked for by a panel that is closed by now.
+                let open = match self.shown.panel.as_ref().map(|p| &p.what) {
+                    Some(What::Widget(i)) => listed(*i),
+                    _ => None,
+                };
+                for (by, l) in lists.into_iter().filter(|l| Some(l.0) == open) {
+                    st.lists.entry(by).or_default().set(l);
                 }
                 // A curve always moves on, and a panel shows more than the bar.
                 self.dirty |= if matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Widget(_))) {
@@ -2832,7 +2853,7 @@ impl App {
                 self.screen_time();
             }
             What::Widget(i) if i.meter() => {
-                self.st.top.clear();
+                self.st.lists.clear();
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {

@@ -345,7 +345,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
         "quick-drives" => {
-            let disk = |letter, label: &str, free: u64| os::stats::Disk { letter, label: label.into(), free: free << 30, total: 256 << 30, busy: 0.0 };
+            let disk = |letter, label: &str, free: u64| os::stats::Disk { letter, label: label.into(), free: free << 30, total: 256 << 30, ..Default::default() };
             st.drives = vec![os::drives::Drive { number: 2, disks: vec![disk('E', "Holiday", 28)] }, os::drives::Drive { number: 3, disks: vec![disk('F', "Backup", 81), disk('G', "Photos", 40)] }];
             st.ejecting = vec![3];
             What::Quick(Quick::Main)
@@ -486,8 +486,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-bin" => What::Menu(Menu::RecycleBin),
         "menu-rest" => What::Menu(Menu::AtRest),
         "menu-desktops" => What::Menu(Menu::Desktops),
-        "menu-program" => What::Menu(Menu::Program(st.top.get(1)?.clone())),
-        "menu-end" => What::Menu(Menu::End(st.top.get(1)?.clone())),
+        "menu-program" => What::Menu(Menu::Program(st.list(os::stats::By::Cpu).get(1)?.clone())),
+        "menu-restart" => What::Menu(Menu::RestartExplorer),
+        "menu-end" => What::Menu(Menu::End(st.list(os::stats::By::Cpu).get(1)?.clone())),
         "menu-reset" => What::Menu(Menu::Reset(Page::Look)),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "note-over" => {
@@ -1103,16 +1104,19 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.night = Some(true);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
-    let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
+    let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy, read: busy as f64 * 9e8, written: busy as f64 * 8e7 };
     let gpu = |id, name: &str, load, used, total, celsius| os::stats::Gpu { id, name: name.into(), load, used, total, celsius };
     st.stats = os::stats::Stats {
         cpu: 0.41,
+        cores: vec![],
+        threads: 32,
         uptime: 3 * 86400 + 4 * 3600,
         mem_used: 27 * GB,
         mem_total: 32 * GB,
         disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],
         down: 1.4e6,
         up: 9.2e4,
+        net_programs: true,
         adapter: String::new(),
         gpus: vec![gpu(1, "Example Graphics 9000 XT", 0.34, 6 * GB + GB / 5, 24 * GB, Some(52.0)), gpu(2, "Example UHD Graphics", 0.03, GB / 2, 16 * GB, None)],
     };
@@ -1122,10 +1126,25 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     }
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
-    st.top = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]
+    for n in 0..16 {
+        let load = |i: usize, k: f32| (0.24 + 0.2 * ((i + n * 7) as f32 * k).sin() + if n == 3 { 0.6 } else { 0.0 }).clamp(0.02, 1.0);
+        st.cores.push((0..60).map(|i| os::stats::Core { first: load(i, 0.31), second: Some(load(i + 9, 0.23) * 0.6) }).collect());
+    }
+    let programs: Vec<_> = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]
         .iter()
         .map(|p| os::stats::Process { exe: format!(r"C:\Windows\{}.exe", p.0), cpu: p.1, memory: p.2 << 20, gpu: p.1 * 2.0, window: true, ..Default::default() })
         .collect();
+    for by in [os::stats::By::Memory, os::stats::By::Cpu, os::stats::By::Gpu, os::stats::By::Network, os::stats::By::Disk] {
+        let mut list = programs.clone();
+        for (n, p) in list.iter_mut().enumerate() {
+            let v = 6.0 / (1 + n * n) as f32;
+            if by == os::stats::By::Memory {
+                p.memory *= 8;
+            }
+            (p.traffic, p.read, p.written, p.full) = (v * 2.2e5, v * 3.1e7, v * 1.4e6, (n == 1) as usize);
+        }
+        st.lists.entry(by).or_default().set(list);
+    }
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {
         id,
