@@ -378,6 +378,20 @@ struct Host {
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// Where the bar is, in pixels: left, top, width, height.
+static BAR: Mutex<(i32, i32, i32, i32)> = Mutex::new((0, 0, 0, 0));
+
+/// Say where the bar on the main screen is. Our window is never shown, but some programs, Logitech G HUB for one, look up
+/// where the taskbar is and open their menu next to it.
+pub fn place(bar: (i32, i32, i32, i32)) {
+    let changed = BAR.lock().is_ok_and(|mut b| std::mem::replace(&mut *b, bar) != bar);
+    let h = WINDOW.load(Relaxed);
+    if changed && h != 0 {
+        let (x, y, w, t) = bar;
+        // Not waiting: that thread may be waiting for Explorer.
+        let _ = unsafe { SetWindowPos(hwnd(h), None, x, y, w, t, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+    }
+}
 
 fn explorer() -> Option<HWND> {
     crate::taskbar::explorer_bars().into_iter().next()
@@ -829,8 +843,10 @@ pub fn start(post: Post<Event>) {
                 host.restart.bar = bar;
             }
         });
-        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
+        // Read only now, so that a place given in the meantime is not missed.
+        let (x, y, w, t) = BAR.lock().map(|b| *b).unwrap_or_default();
+        let _ = SetWindowPos(h, Some(HWND_TOPMOST), x, y, w, t, SWP_NOACTIVATE);
         SetTimer(Some(h), RAISE, 2000, None);
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
         // And for their badges. Some set them again when they hear of a new button, others wait until theirs changes.

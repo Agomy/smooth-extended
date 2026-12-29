@@ -2441,6 +2441,10 @@ impl App {
         for s in &mut self.screens {
             s.reserve(&self.st, on && self.st.hide_on(s.m.id) == Hide::Never);
         }
+        if let Some(s) = self.screens.iter().find(|s| s.m.primary) {
+            let (l, t, r, b) = s.area(&self.st);
+            tray::place((l, t, r - l, b - t));
+        }
     }
 
     pub fn refresh_apps(&mut self) {
@@ -3394,7 +3398,7 @@ impl App {
         let front = wins::foreground();
         let foreground = if front == menu.input {
             Foreground::Panel
-        } else if wins::pid(util::hwnd(front)) == menu.pid {
+        } else if wins::belongs(front, menu.pid) {
             Foreground::Owner
         } else {
             Foreground::Elsewhere

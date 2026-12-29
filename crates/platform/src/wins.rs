@@ -246,10 +246,16 @@ pub fn monitor_of(h: isize) -> isize {
 pub fn foreground() -> isize {
     unsafe { id(GetForegroundWindow()) }
 }
+/// Is it a window of this process? Some programs leave their menus to a helper they have started, like Steam to
+/// `steamwebhelper.exe`. A window of the helper that is there to stay is not counted: that is a program of its own.
+pub fn belongs(h: isize, process: u32) -> bool {
+    let p = pid(hwnd(h));
+    p != 0 && (p == process || !stays(h) && crate::util::ancestry(p).get(1) == Some(&process))
+}
 /// Does the program in front show a menu? `known` are the windows on the taskbar, which are none.
 pub fn menu_of(process: u32, known: impl Fn(isize) -> bool) -> bool {
     let h = foreground();
-    if process == 0 || pid(hwnd(h)) != process {
+    if process == 0 || !belongs(h, process) {
         return false;
     }
     unsafe {
@@ -1033,6 +1039,20 @@ pub fn says(exe: &str, what: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_menu_may_belong_to_a_helper() {
+        let own = std::process::id();
+        // Never shown, as little a window of the taskbar as a menu is.
+        let h = unsafe { CreateWindowExW(Default::default(), w!("Static"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None) }.unwrap();
+        assert!(belongs(id(h), own));
+        assert!(!belongs(id(h), 4), "a process that did not start us");
+        // Whoever runs the tests has started us, unless that is Explorer.
+        if let Some(parent) = crate::util::ancestry(own).get(1) {
+            assert!(belongs(id(h), *parent));
+        }
+        let _ = unsafe { DestroyWindow(h) };
+        assert!(!belongs(id(h), own));
+    }
     #[test]
     fn a_banner_is_wider_than_the_notification_centre() {
         // As measured at 175 %.

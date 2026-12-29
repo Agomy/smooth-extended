@@ -434,6 +434,10 @@ does not blink this is a line in its menu, off at first.
 Menus of Windows stay on top by themselves, but what a program draws instead often does not. While such a window of a tray icon is in front, ours on
 that screen go right below it. A window the taskbar would show does not have that effect, or the bar would be gone for as long as it is in front.
 
+Such a menu may belong to a helper of the program, as Steam's does, so windows of a process it has started count as its own unless they are on the
+taskbar. Some programs look up where the window `Shell_TrayWnd` is and open their menu there, so ours has the place of the bar on the main screen,
+though it is never shown.
+
 ## Badges
 
 `ITaskbarList3` in a program looks for the property `TaskbandHWND` on the taskbar and sends what it is told to the window in it, Explorer's list
