@@ -3,6 +3,32 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+1
+
+Smooth Extended on top of the original's 0.7.1. Everything new in 0.7.0 and 0.7.1 is in it, and both are listed below: a bar that can stand
+upright, 40 languages, folders in Start, a search in the settings, words of the song, and much more. Your settings go on as they are.
+
+### New
+
+- The panel of the devices shows the last seven days of each battery and about how long it will still last. The dashboard has them, too.
+- Each screen can have a bar of its own kind: its shape, the distance from the edge, the background, the space kept for the bar, the open apps, and how much
+  the meters show. Choose the screen at the top of the pages Bar and Islands. What you do not change there follows the other screens.
+- “Joined” and “Taskbar” work at all four edges, with islands at the ends of the bar, and from right to left.
+- “Use less processor time” under Settings → Appearance: the bars and the light of the music move less often. With music playing, Smooth then needs about
+  half as much, and nothing disappears for it. Off by default.
+
+### Better
+
+- The bars of the music cost less with several screens.
+- The light that shows how far a song has got follows the round ends of the bar in “Joined”.
+- Curves next to the numbers go first when space runs out, and only then islands.
+- Some things this fork had are now in the original, and its way of doing them is used: the island for the graphics card, compact meters, taking the place
+  of the banners of Windows, and bars that go on beside a game. What you had chosen for them is taken over.
+
+### Fixed
+
+- The menu of Steam stays open, and the one of G HUB opens at the bar.
+
 ## 0.7.1
 
 ### Fixed
@@ -410,6 +436,80 @@ is off until you switch it on, so Smooth looks as before, and the settings have 
 - Labels of the tiles in the quick settings lost their end in some languages, although there was room.
 - In several languages long descriptions in the settings were cut.
 - "This evening" is understood in every language: "Film heute Abend um 8:30" is no longer in the morning.
+
+## 0.6.0+3
+
+### New
+
+- A dashboard fills one screen with everything that Smooth measures: every thread of the processor with a curve of its own, the graphics card, memory,
+  disks and network, the last five minutes of each, and the programs that use the most. Open it with the arrows at the top of the processor,
+  graphics card, memory, disk or network panel, or by typing “Dashboard” into the search. The bar stays in sight, other windows may cover it, and it
+  goes on while a game runs on another screen. Close it with the cross at the top right. Settings → General has a switch to open
+  it again at the next start.
+- The disk panel shows how fast each drive reads and writes, and which programs read and write the most. Windows tells only administrators what of that
+  a drive had to do, so the numbers of programs include the cache and what they exchange with each other.
+- An island for the batteries of mice, headsets and other devices: a ring for each, and a number once one is below 20%. A click shows them all with
+  their levels; the eye there takes one off the bar. Smooth says once when a battery is low. It knows Bluetooth devices that tell
+  Windows their level, and Logitech's behind their own receivers, without G HUB. Some of those only tell their voltage: the level is then estimated and
+  marked with ≈. Turn it on under Settings → Bar → Islands → Devices. Older versions and the original do not know this island and would put
+  yours back in their first order, so turn it off before you go back to one.
+- The bar has two more shapes, for those with many islands: “Joined” puts them on one piece of glass that is round only at its ends, with thin lines
+  between them. That takes a little less room. The progress of a song is light along the upper and
+  lower edge. “Taskbar” is the same from one side of the screen to the other, right at its edge; the islands stay in the middle and maximised windows
+  get a little higher. Independent of that, “Compact” leaves out the curves and further words next to the numbers. Both are under
+  Settings → Bar → Islands, and pills stay as they are unless you change it.
+- Notifications you have not looked at leave a light by the clock, in the colour of the program that sent them; with two programs the colours run into
+  each other. Click the clock to see them, and the light goes out. Smooth remembers over a restart what you have seen, and muted programs do not count.
+  You can turn it off under Settings → Notifications → Light for unread ones.
+- For those with several screens: “Keep the other screens going”, below “Step aside for games”. The bar then rests only on the screen
+  of the game. It is off, so a game has the computer to itself as before.
+
+### Better
+
+- “Floating panels” under Settings → Bar now counts for every island. While it is off, the panels of the processor, memory, graphics card, disks,
+  network, AI limits, weather and the others grow out of their island as well, like Start does. They used to float in any case.
+- With more apps open than fit in the bar, small pictures of the others take the place of the three dots. Point at them and the row opens out where
+  it is, with every app in it; it closes again when the pointer leaves the bar. A mark below them says that the app in use is there, or one that
+  wants something. While the row is open, what stands furthest from the pill may step out of sight.
+
+## 0.6.0+2
+
+### New
+
+- While music plays, light around the pill shows how far the song has got. It fills from left to right, in the colour of the album cover or in
+  yours. You can turn it off under Settings → Appearance → Song progress around the pill.
+- When several programs have something to play, their cards lie on top of each other like a deck. Turn the wheel over them, or click a card behind or
+  one of the dots, to bring another one to the front. The buttons are for the card in front, and the pill shows the same one.
+- The network panel shows which programs move the most data. Windows gives only one number for each, download and upload together. Click a program to
+  bring its window forward, right-click for more, as in the other lists.
+- Smooth can take the place of the banners Windows shows for notifications, with the sounds chosen in Windows. Turn it on under
+  Settings → Notifications → Instead of the banners of Windows. Smooth then switches on “do not disturb” in Windows, and off again when
+  it closes, crashes or is removed, even after a power cut. Alarms, calls and reminders still come from Windows. Buttons in a banner,
+  such as Reply, are not in the pill.
+
+### Fixed
+
+- A player that does not answer no longer stops the music buttons for all the others.
+
+## 0.6.0+1
+
+The first release of Smooth Extended, built on Smooth 0.6.0. From now on updates come from here.
+
+### New
+
+- A graphics card on the bar: how busy it is, its temperature, fan, power and memory, and which programs use it. Turn it on under
+  Settings → Bar → Islands. Turn it off again before you go back to the original Smooth, which does not know it and would put the
+  islands back in their first order.
+- The processor's panel shows every core, with a line for each of its threads, and which programs have a thread that cannot go any faster.
+- The memory panel shows in colours which programs take the memory.
+- Click a program in these lists to bring its window forward. Right-click to close it, to find its file, or to end it.
+
+### Fixed
+
+- Icons of programs that were running before Smooth no longer stay away from the notification area.
+- Menus of tray icons open in the right place and are not hidden behind the panel, which stays open for them.
+- The icons in Start are there when you scroll.
+- Download and upload no longer have the same colour when the accent is green.
 
 ## 0.6.0
 

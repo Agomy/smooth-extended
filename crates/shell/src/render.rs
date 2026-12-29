@@ -770,6 +770,9 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                         p.inner(rect(a.x, a.y, a.w, h), |p| views::day(&mut Ui::new(p, &st, ctx)));
                         p.unclip();
                     }
+                    if let Some(d) = out.deck {
+                        p.inner(rect(0.0, 0.0, r.w, r.h), |p| views::front(&mut Ui::new(p, &st, ctx), &what, d));
+                    }
                 })?;
                 os::image::save_png(&dir.join(file("")), &Pixels { w, h, bgra })?;
                 for k in st.wanted.borrow_mut().drain() {

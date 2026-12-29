@@ -1,9 +1,49 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
-<h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<h1 align="center">Smooth Extended</h1>
+<p align="center">Smooth, the shell for Windows 11 with a floating bar of glass islands, and a closer look at what your computer is doing.</p>
+<p align="center"><a href="https://github.com/Agomy/smooth-extended/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a> · <a href="https://github.com/fursonek/smooth">The original Smooth</a></p>
 
-![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
+![Dark theme: the panels of the processor, the graphics card, the network and the memory above the bar](docs/images/extended/panels-dark.jpg)
+
+This is a fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the many people who helped, who made nearly everything you see here. It
+is built on version 0.7.1 of the original, adds the things below, follows the releases of the original, and brings its own updates. If something is
+wrong here, please check that it also happens in the original before you report it there.
+
+## What this fork adds
+
+- **Dashboard:** one screen with everything Smooth measures: every thread of the processor, the graphics card, memory, disks and network, the last
+  five minutes of each, the programs that use the most, and the batteries of your devices. Open it with the arrows at the top of one of those panels,
+  or type “Dashboard” into the search.
+- **Processor:** every core has its own graph, with a line for each of its threads. The list says which program has a thread that cannot go any
+  faster, even while the processor as a whole looks bored.
+- **Memory:** a bar shows in colours which programs take it.
+- **Disks and network:** the panels show how fast each drive reads and writes, and the programs that move the most data.
+- **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
+- **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. The panel
+  has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
+- **Three shapes for the bar:** pills, one joined piece, or a taskbar from one side of the screen to the other, at any edge. Choose under
+  *Settings → Bar → Shape*.
+- **Each screen as you like it:** the shape, the distance from the edge, the background, the space that is kept for the bar, the open apps and how much
+  the meters show can differ from screen to screen. Choose one with *Settings for* at the top of the pages *Bar* and *Islands*.
+- **Room for more apps:** when they do not all fit, point at the small pictures at the end of the row, and it opens out where it is.
+- **Music:** light around the pill shows how far the song has got. When several programs have something to play, their cards lie on top of each other
+  like a deck that you turn with the wheel.
+- **Notifications:** a light by the clock stays until you have looked at what is new, in the colour of the program that sent it.
+- **Notification area:** the menus of programs such as Steam and G HUB open where they should.
+- **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
+
+![The dashboard: every thread of the processor, the graphics card, memory, disks, network and the batteries of devices](docs/images/extended/dashboard.jpg)
+
+![The three shapes of the bar: pills, joined, and a taskbar; light by the clock tells of new notifications](docs/images/extended/bars.jpg)
+
+![The batteries of three devices over seven days, and the settings of the bar for one screen alone](docs/images/extended/own.jpg)
+
+![The pill with light around it that shows how far the song has got, and with a notification](docs/images/extended/pill.jpg)
+
+![Light theme: the same panels](docs/images/extended/panels-light.jpg)
+
+**Going back to the original:** turn the island for devices off first. The original does not know it and would put your islands back in their first order.
+
+## Smooth itself
 
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
@@ -11,7 +51,9 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > **State: 0.7, early.** It runs, and it is careful with your taskbar, but it is young, so expect
 > rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+![Quick settings, home panel with a deck of music cards, and Start above the bar](docs/images/extended/overview.jpg)
+
+The people who build the original are on [Discord](https://discord.gg/ypYdthMUR6).
 
 ## What it does
 
@@ -48,8 +90,6 @@ The text in a picture can be copied, and a link becomes a QR code for your phone
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 A finished download can wait there in the same way, if you switch that on under *Settings → Notifications*.
 
-![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
-
 **Start and search** open with the Windows key: apps, Steam games, programs on your desktop, settings, the tools of Windows such as
 the Device Manager, files, sums (`today + 90` too), a few words with a meaning of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
 its file is, or uninstalls it. One slip of the fingers does no harm, nor does Russian typed on the English layout or the other way round.
@@ -81,8 +121,6 @@ While a USB stick, a card or an external disk is plugged in, it has a line there
 **The language of the keyboard** stands next to them as soon as you have more than one: a click opens the list, the wheel
 goes to the next. The clock can have seconds and other dates, the batteries of your Bluetooth devices can be small rings, and what
 you do not need can be hidden, all under *Settings → Islands*.
-
-![Light theme: weather, home panel and Start](docs/images/light.jpg)
 
 Colours follow the wallpaper. There is a dark and a light theme, keyboard control everywhere, names and values for screen readers,
 and no movement when Windows is told to show no animations, or when you switch them off in Smooth alone.
@@ -163,7 +201,7 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
+Download `smooth.exe` from the [latest release](https://github.com/Agomy/smooth-extended/releases/latest), or `smooth-arm64.exe` for a PC with
 an ARM processor. It is one file:
 
 ```
@@ -178,7 +216,7 @@ The file is not signed, so Windows may warn about it the first time. To build it
 Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
 
 **If Microsoft Defender calls it a trojan**, first check that your file is the published one. In PowerShell, this should print the sum
-that the [release page](https://github.com/fursonek/smooth/releases) shows next to the file:
+that the [release page](https://github.com/Agomy/smooth-extended/releases) shows next to the file:
 
 ```
 (Get-FileHash .\smooth.exe -Algorithm SHA256).Hash
@@ -188,8 +226,8 @@ If it differs, do not run the file. If it is the same, you have the published fi
 a [suspected false alarm](https://www.microsoft.com/wdsi/filesubmission), with the name Defender gave. Names that end in `!ml` come from
 machine learning and not from a known virus, but only Microsoft can take the detection back. Please leave Defender switched on.
 
-From 0.6.0 on, each release also carries a proof that GitHub built it from this source:
-`gh attestation verify smooth.exe -R fursonek/smooth`.
+Each release also carries a proof that GitHub built it from this source:
+`gh attestation verify smooth.exe -R Agomy/smooth-extended`.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand, and a change counts as soon as the file is saved. They are only deleted if you say so.
@@ -203,7 +241,7 @@ again. Nothing is installed without that click, and *Settings → About* has a s
 
 ## What it costs
 
-Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
+Measured by the original project with Smooth 0.7, without what this fork adds: release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
 
 | | |
 |---|---|
@@ -217,6 +255,9 @@ Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, Dece
 The interface sleeps between events, and the compositor moves things at the refresh rate of each screen without it. Processor
 time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays.
 
+This fork, with bars on two screens and all islands for the load on another PC: 0.4 % of one core, 1.9 % while music plays, and 1.1 % with
+*Use less processor time*. The dashboard needs more while it is open, as it draws many curves.
+
 ## Privacy
 
 There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
@@ -225,7 +266,7 @@ else talks to the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/Agomy/smooth-extended/releases) |
 | Weather, and the air if you ask for it | what you type to find your town, then its coordinates (or those of where you are, to about a kilometre, if you choose that), to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
@@ -316,7 +357,7 @@ that one, because Google does not want other programs to.
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
-The film and the banner above are code too: see [`film`](film).
+The pictures above are drawn by the program itself, with made-up data: see [`make.py`](docs/images/extended/make.py).
 
 ## Licence
 
