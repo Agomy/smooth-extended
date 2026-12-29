@@ -1,12 +1,9 @@
 """Puts the pictures of the README together from views that Smooth drew itself, with made-up data. Needs Pillow and numpy.
 
     for t in dark light; do
-        smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory widget-network widget-gear settings-bar-screen menu-end deck quick start pill-music pill-toast $([ $t = light ] && echo light) accent=#8c7bff scale=2
+        smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory widget-network widget-gear settings-bar-screen menu-end deck quick start pill-music $([ $t = light ] && echo light) accent=#8c7bff scale=2
     done
     smooth --render dash out/pics/dash.png accent=#8c7bff scale=2
-    smooth --render bar-unread out/pics/wide-unread.png accent=#8c7bff scale=2
-    smooth --render bar out/pics/wide-joined.png 'set=bar.form="joined"' accent=#8c7bff scale=2
-    smooth --render bar-unread out/pics/wide-full-unread.png 'set=bar.form="full"' accent=#8c7bff scale=2
     python docs/images/extended/make.py out/pics docs/images/extended
 """
 import json,sys,numpy as np
@@ -81,13 +78,6 @@ panels(Scene('light',1920,1000,day(1920,1000)),'panels-light.jpg')
 a=Scene('dark',1920,1040,night(1920,1040))
 for n,x in (('quick',85),('deck',581),('start',1171)): a.put(n,x,895-a.j[n]['at'][3])
 a.bar(1040,'pill-music'); a.save('overview.jpg')
-a=Scene('dark',860,140,night(860,140))
-a.put('pill-music',90,47); a.put('pill-toast',375,39); a.save('pill.jpg')
 a=Scene('dark',1420,700,night(1420,700)); g=a.j['widget-gear']['at']; t=a.j['settings-bar-screen']['at']
 gap=(1420-g[2]-t[2])/3; a.put('widget-gear',gap,(700-g[3])/2); a.put('settings-bar-screen',2*gap+g[2],(700-t[3])/2); a.save('own.jpg')
 Image.open(f'{P}/dash.png').convert('RGB').save(f'{OUT}/dashboard.jpg',quality=88,optimize=True)
-bars=[Image.open(f'{P}/{n}.png').convert('RGB') for n in ('wide-unread','wide-joined','wide-full-unread')]
-bars=[b.crop((0,b.height-150,b.width,b.height)) for b in bars]
-a=Image.new('RGB',(bars[0].width,sum(b.height for b in bars)))
-for i,b in enumerate(bars): a.paste(b,(0,i*b.height))
-a.resize((a.width//2,a.height//2),Image.LANCZOS).save(f'{OUT}/bars.jpg',quality=88,optimize=True)

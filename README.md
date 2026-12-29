@@ -10,6 +10,30 @@ wrong here, please check that it also happens in the original before you report 
 
 ## What this fork adds
 
+**Light that follows the song.** It runs around the pill while the music plays and closes the ring at the end, in the colours of the cover.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/music-still.jpg"><img src="docs/images/extended/music.webp" alt="Light runs around the pill as the song goes on, then the next song begins in a colour of its own"></picture></p>
+
+**Nothing new gets lost.** A notification shows in the pill for a moment. Then light by the clock stays until you have looked at what is new, in the
+colours of the programs that sent something.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/notes-still.jpg"><img src="docs/images/extended/notes.webp" alt="Two notifications come in one after the other, and light by the clock stays until the pointer goes there"></picture></p>
+
+**Three shapes for the bar.** Pills, one joined piece, or a taskbar from one side of the screen to the other, at any edge. Choose under
+*Settings → Bar → Shape*, for all screens or for each one.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/shapes-still.jpg"><img src="docs/images/extended/shapes.webp" alt="The bar goes from pills to one joined piece to a taskbar"></picture></p>
+
+**Room for more apps.** When they do not all fit, point at the small pictures at the end of the row, and it opens out where it is.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/apps-still.jpg"><img src="docs/images/extended/apps.webp" alt="The pointer goes to the last place of the row, and the apps that did not fit come out"></picture></p>
+
+**A deck of players.** When several programs have something to play, their cards lie on top of each other. Turn them with the wheel.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/cards-still.jpg"><img src="docs/images/extended/cards.webp" alt="The cards of three players turn one after the other"></picture></p>
+
+### And there is more
+
 - **Dashboard:** one screen with everything Smooth measures: every thread of the processor, the graphics card, memory, disks and network, the last
   five minutes of each, the programs that use the most, and the batteries of your devices. Open it with the arrows at the top of one of those panels,
   or type “Dashboard” into the search.
@@ -20,24 +44,14 @@ wrong here, please check that it also happens in the original before you report 
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
 - **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. The panel
   has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
-- **Three shapes for the bar:** pills, one joined piece, or a taskbar from one side of the screen to the other, at any edge. Choose under
-  *Settings → Bar → Shape*.
 - **Each screen as you like it:** the shape, the distance from the edge, the background, the space that is kept for the bar, the open apps and how much
   the meters show can differ from screen to screen. Choose one with *Settings for* at the top of the pages *Bar* and *Islands*.
-- **Room for more apps:** when they do not all fit, point at the small pictures at the end of the row, and it opens out where it is.
-- **Music:** light around the pill shows how far the song has got. When several programs have something to play, their cards lie on top of each other
-  like a deck that you turn with the wheel.
-- **Notifications:** a light by the clock stays until you have looked at what is new, in the colour of the program that sent it.
 - **Notification area:** the menus of programs such as Steam and G HUB open where they should.
 - **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
 
 ![The dashboard: every thread of the processor, the graphics card, memory, disks, network and the batteries of devices](docs/images/extended/dashboard.jpg)
 
-![The three shapes of the bar: pills, joined, and a taskbar; light by the clock tells of new notifications](docs/images/extended/bars.jpg)
-
 ![The batteries of three devices over seven days, and the settings of the bar for one screen alone](docs/images/extended/own.jpg)
-
-![The pill with light around it that shows how far the song has got, and with a notification](docs/images/extended/pill.jpg)
 
 ![Light theme: the same panels](docs/images/extended/panels-light.jpg)
 
@@ -357,7 +371,8 @@ that one, because Google does not want other programs to.
 | [`crates/shell`](crates/shell) | the program |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
-The pictures above are drawn by the program itself, with made-up data: see [`make.py`](docs/images/extended/make.py).
+The pictures above are drawn by the program itself, with made-up data: see [`make.py`](docs/images/extended/make.py). For the moving ones,
+[`move.py`](docs/images/extended/move.py) puts such parts together, with the springs and the light of the program.
 
 ## Licence
 
