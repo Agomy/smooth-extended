@@ -14,7 +14,7 @@ use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::stats::{By, Core, Disk, Gpu};
 use smooth_platform::wins::Win;
 
-const PAD: f32 = 18.0;
+pub const PAD: f32 = 18.0;
 const TOP: usize = 6;
 /// The most that are asked for.
 pub const LISTED: usize = 10;
@@ -71,7 +71,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
-fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
+pub fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
     let w = ui.p.measure(right, 12.5, 400) + 4.0;
@@ -79,10 +79,11 @@ fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     ui.text(s, h, 15.0, 600, ui.c.text);
 }
 
-/// The same with a way to the Task Manager, for those who want to know more.
+/// The same with ways to the Task Manager and the dashboard, for those who want to know more.
 fn meter_title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     ui.icon_button(rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0), g::SPEED, tr("Task Manager"), Act::Url(smooth_platform::util::system("taskmgr.exe")));
-    let mut t = rect(a.x, a.y, a.w - 34.0, a.h);
+    ui.icon_button(rect(a.right() - 56.0, a.y - 3.0, 30.0, 30.0), g::EXPAND, tr("Open the dashboard"), Act::Dash(true));
+    let mut t = rect(a.x, a.y, a.w - 62.0, a.h);
     title(ui, &mut t, s, right);
     *a = rect(a.x, t.y, a.w, t.h);
 }

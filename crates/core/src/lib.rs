@@ -12,6 +12,7 @@ pub mod config;
 pub mod copilot;
 pub mod cores;
 pub mod counters;
+pub mod dash;
 pub mod date;
 pub mod downloads;
 pub mod edit;

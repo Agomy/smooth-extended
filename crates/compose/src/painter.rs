@@ -512,6 +512,11 @@ impl<'a> Painter<'a> {
         let step = a.w / (values.len() - 1) as f32;
         let p = |i: usize| (self.at_x(a.x + i as f32 * step), a.bottom() - values[i].clamp(0.0, 1.0) * a.h);
         let curve = |s: &ID2D1GeometrySink| unsafe {
+            if step < 3.0 {
+                // So close together nobody sees a bend, and straight lines are far less work.
+                s.AddLines(&(1..values.len()).map(|i| v2(p(i).0, p(i).1)).collect::<Vec<_>>());
+                return;
+            }
             for i in 1..values.len() {
                 let (p0, p1) = (p(i - 1), p(i));
                 let mx = (p0.0 + p1.0) / 2.0;

@@ -109,7 +109,7 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = paint(&gfx, &st, &list, open.as_ref(), screen, scale, scroll)?;
+            let (w, h, px) = if name == "dash" { dash(&gfx, &st, screen)? } else { paint(&gfx, &st, &list, open.as_ref(), screen, scale, scroll)? };
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -144,6 +144,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
         "bar-squares" => {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
@@ -522,6 +523,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Settings(page(one.unwrap_or(p))?)
             }
             Some(("widget", i)) => What::Widget(island(i)?),
+            Some(("dash", i)) => What::Dash(island(i)?),
             Some(("island", i)) => What::Island(island(i)?),
             Some(("pill", mode)) => {
                 if !mode.starts_with("music") {
@@ -869,6 +871,21 @@ fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
     let n = if *w == What::Start { 0.0 } else { 2.0 };
     edge.place(screen, Seat { at: s.at + 5.0 + n * views::bar::SLOT, len: views::bar::SLOT, ..s })
 }
+/// The whole dashboard on a screen of this many pixels, without the bar.
+fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<u8>)> {
+    use smooth_core::dash;
+    let scale = dash::zoom(1.14, 1.0, w, h);
+    let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale };
+    let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
+        p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
+        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h, false)) {
+            let r = rect(if st.rtl { ctx.w - r.right() } else { r.x }, r.y, r.w, r.h);
+            glass(p, st, r, views::radius(st, &What::Dash(i), (r.w, r.h)));
+            view(p, st, ctx, &What::Dash(i), r, 0.0);
+        }
+    })?;
+    Ok((w as u32, h as u32, px))
+}
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, scroll: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
@@ -1105,9 +1122,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy, read: busy as f64 * 9e8, written: busy as f64 * 8e7 };
-    let gpu = |id, name: &str, load, used, total, celsius| os::stats::Gpu { id, name: name.into(), load, used, total, celsius };
+    let gpu = |id, name: &str, load, used, total, celsius| os::stats::Gpu { id, name: name.into(), load, used, total, celsius, fan: celsius.map(|_| 1540), power: celsius.map(|_| 0.55) };
     st.stats = os::stats::Stats {
         cpu: 0.41,
+        clock: Some(4.09),
         cores: vec![],
         threads: 32,
         uptime: 3 * 86400 + 4 * 3600,
@@ -1144,6 +1162,37 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             (p.traffic, p.read, p.written, p.full) = (v * 2.2e5, v * 3.1e7, v * 1.4e6, (n == 1) as usize);
         }
         st.lists.entry(by).or_default().set(list);
+    }
+    st.processor = "Example 9 5950X".into();
+    st.stats.cores = st.cores.iter().filter_map(|c| c.back().copied()).collect();
+    // Something is loaded, and the graphics card has to wait for it.
+    let now = Instant::now();
+    for i in 0..MOMENTS {
+        let mut s = st.stats.clone();
+        let t = i as f32;
+        let busy = (((t - 90.0) / 6.0).clamp(0.0, 1.0) * ((135.0 - t) / 6.0).clamp(0.0, 1.0)) * (0.85 + 0.15 * (t * 0.9).sin());
+        let wave = |k: f32| (t * k).sin() * 0.5 + (t * k * 2.7).sin() * 0.5;
+        s.cpu = 0.38 + 0.03 * wave(0.21) + busy * 0.34;
+        for (n, c) in s.cores.iter_mut().enumerate() {
+            let v = |v: f32, k: f32| (v * (1.0 + 0.4 * wave(k + n as f32 * 0.013)) + busy * 0.3).clamp(0.0, 1.0);
+            *c = os::stats::Core { first: v(c.first, 0.31), second: c.second.map(|s| v(s, 0.23)) };
+        }
+        s.clock = Some(4.0 + 0.12 * wave(0.17) + busy * 0.4);
+        let more = ((t - 95.0) / 25.0).clamp(0.0, 1.0);
+        s.mem_used = ((20.0 + 7.0 * more) * GB as f32) as u64;
+        if let Some(g) = s.gpus.first_mut() {
+            g.load = 0.36 + 0.05 * wave(0.4) - busy * 0.2;
+            g.used = ((4.0 + 2.2 * more) * GB as f32) as u64;
+            g.celsius = Some(45.0 + 7.0 * (t / 300.0) - busy * 3.0);
+            g.fan = Some((1300.0 + 240.0 * (t / 300.0)) as u32);
+            g.power = Some(0.55 + 0.03 * wave(0.3) - busy * 0.25);
+        }
+        for (n, d) in s.disks.iter_mut().enumerate() {
+            d.read = (0.03 + 0.02 * wave(0.5 + n as f32) as f64) * 1e8 + busy as f64 * n as f64 * 1.2e9;
+            d.written = (0.05 + 0.04 * wave(0.37) as f64) * if n == 0 { 1e8 } else { 1e7 };
+        }
+        (s.down, s.up) = (6e5 + 5e5 * wave(0.3) as f64, 1e5 + 8e4 * wave(0.5) as f64);
+        st.past.push_back(Moment { at: now, stats: s });
     }
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {

@@ -304,7 +304,9 @@ pub fn stats(link: &Link) -> Sender<Option<os::stats::Ask>> {
             };
             let now = s.sample(&ask);
             let lists = if ask.tops.is_empty() {
-                s.clear_top();
+                if !ask.later {
+                    s.clear_top();
+                }
                 vec![]
             } else {
                 s.tops(crate::views::widgets::LISTED, &ask.tops, &ask.windows)
@@ -780,13 +782,13 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
 static LOOK: AtomicU64 = AtomicU64::new(0);
 /// The longer side of the small picture of a desktop.
 const SMALL: f32 = 480.0;
-/// `screens`: all with a bar, the main one first, as id, x, y, width, height. `blur`: whether the glass needs pictures too.
-pub fn wallpaper(link: &Link, screens: Vec<(isize, i32, i32, i32, i32)>, blur: bool) {
+/// A small picture of the wallpaper of each screen, the main one first, and a blurred one of those that want it.
+pub fn wallpaper(link: &Link, screens: Vec<(os::util::Monitor, bool)>) {
     let link = link.clone();
     let turn = LOOK.fetch_add(1, SeqCst) + 1;
     thread("wallpaper", move || {
         let (mut small, mut accent, mut blurred) = (vec![], None, vec![]);
-        for (id, x, y, w, h) in screens {
+        for (os::util::Monitor { id, x, y, w, h, .. }, blur) in screens {
             let now = os::wallpaper::current(x + w / 2, y + h / 2);
             let k = SMALL / w.max(h).max(1) as f32;
             let p = os::wallpaper::pixels(&now, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));

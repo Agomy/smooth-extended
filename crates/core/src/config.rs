@@ -330,6 +330,7 @@ pub struct Config {
     pub search: SearchCfg,
     pub alerts: Alerts,
     pub games: Games,
+    pub dashboard: Dashboard,
     pub feeds: Feeds,
     pub ai: Ai,
     pub tools: Tools,
@@ -1036,6 +1037,16 @@ pub struct Games {
     pub exes: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dashboard {
+    /// Open now, and on which screen, see `Display::key`.
+    pub open: bool,
+    pub screen: String,
+    /// Open it again at the next start if it was open.
+    pub again: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
@@ -1380,6 +1391,7 @@ impl Config {
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
+            dashboard: section(&t, "dashboard"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             tools: section(&t, "tools"),

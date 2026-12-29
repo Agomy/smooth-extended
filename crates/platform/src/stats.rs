@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic, graphics cards. Read only while something shows them.
+use crate::clock::{Clock, PROCESSOR};
 use crate::counters::Counters;
 use crate::gpu::Cards;
 pub use crate::gpu::Gpu;
@@ -46,6 +47,8 @@ impl Disk {
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    /// In GHz, if it was asked for.
+    pub clock: Option<f32>,
     pub cores: Vec<Core>,
     /// How many threads the processor runs at once.
     pub threads: usize,
@@ -74,9 +77,13 @@ pub struct Ask {
     pub gpu: bool,
     /// The name of a graphics card; empty for the busiest.
     pub card: String,
+    /// Also what the driver of the card knows: the temperature, the fan and the power.
     pub celsius: bool,
+    pub clock: bool,
     /// What to list the hungriest programs by.
     pub tops: Vec<By>,
+    /// Nothing is listed now, but the lists will go on.
+    pub later: bool,
     /// Which processes have a window.
     pub windows: HashSet<u32>,
 }
@@ -101,6 +108,7 @@ pub struct Sampler {
     top_at: Option<Instant>,
     cards: Cards,
     utility: Option<Utility>,
+    clock: Option<Clock>,
 }
 
 /// Idle time and clock of a drive, and the bytes read from it and written to it.
@@ -191,7 +199,6 @@ struct Utility {
 static BY_UTILITY: LazyLock<bool> = LazyLock::new(|| crate::util::build() < 26100);
 impl Utility {
     fn new() -> Option<Utility> {
-        const PROCESSOR: GUID = GUID::from_u128(0xb4fc721a_0378_476f_89ba_a5a79f810b36);
         Some(Utility { counters: Counters::open(PROCESSOR, "_Total")?, was: (0, 0) })
     }
     fn load(&mut self) -> Option<f32> {
@@ -221,6 +228,12 @@ impl Sampler {
         }
         let time = if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 };
         let cpu = self.utility.as_mut().and_then(Utility::load).unwrap_or(time);
+        if !ask.clock {
+            self.clock = None;
+        } else if self.clock.is_none() {
+            self.clock = Clock::new();
+        }
+        let clock = self.clock.as_mut().and_then(Clock::now);
         let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
@@ -244,6 +257,7 @@ impl Sampler {
         let uptime = unsafe { GetTickCount64() } as i64 / 1000;
         Stats {
             cpu,
+            clock,
             cores: per_core(&self.cores, &loads),
             threads: loads.len(),
             uptime,
@@ -260,7 +274,7 @@ impl Sampler {
     /// Nobody looks any more: let go of what is held open.
     pub fn rest(&mut self) {
         self.cards.rest();
-        self.utility = None;
+        (self.utility, self.clock) = (None, None);
         self.clear_top();
     }
 
