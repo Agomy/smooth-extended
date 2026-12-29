@@ -25,7 +25,7 @@ mod update;
 mod views;
 mod win;
 
-use smooth_platform::{taskbar, util};
+use smooth_platform::{banners, taskbar, util};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
@@ -69,7 +69,19 @@ fn main() {
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
-        "--restore" => guard::give_back(),
+        "--restore" => {
+            guard::give_back();
+            if banners::held() {
+                banners::give_back(5);
+            }
+        }
+        // What 0.6.0+3 and before had Windows run after they were ended without a chance to clean up.
+        "--tidy" => {
+            if !arg(1).is_empty() && std::path::Path::new(arg(1)) != util::data_dir() {
+                std::env::set_var("SMOOTH_HOME", arg(1));
+            }
+            banners::give_back(60);
+        }
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
@@ -104,6 +116,9 @@ fn run(trial: bool) {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
         guard::start();
+        if banners::held() {
+            util::thread("banners", || banners::give_back(60));
+        }
         if !how.hands_off {
             install::mend_autostart();
         }

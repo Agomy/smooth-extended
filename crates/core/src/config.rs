@@ -1426,8 +1426,25 @@ impl Config {
         if let Some(monday) = t.get("general").filter(|g| g.get("week").is_none()).and_then(|g| g.get("week_starts_monday")?.as_bool()) {
             c.general.week = if monday { Week::Monday } else { Week::Sunday };
         }
+        c.take_over(&t);
         c.repair();
         c
+    }
+    /// What this fork had under other names up to 0.6.0+3, before the original could do the same.
+    fn take_over(&mut self, t: &toml::Table) {
+        let was = |part: &str, key: &str, now: (&str, &str)| t.get(now.0).and_then(|p| p.get(now.1)).is_none().then(|| t.get(part)?.get(key)).flatten();
+        if let Some(on) = was("alerts", "replace", ("alerts", "only_ours")).and_then(|v| v.as_bool()) {
+            self.alerts.only_ours = on;
+        }
+        if let Some(on) = was("look", "progress", ("pill", "progress")).and_then(|v| v.as_bool()) {
+            self.pill.progress = on;
+        }
+        if was("bar", "compact", ("bar", "meters")).and_then(|v| v.as_bool()) == Some(true) {
+            self.bar.meters = Meters::Compact;
+        }
+        if was("bar", "form", ("bar", "backing")).and_then(|v| v.as_str()).is_some_and(|f| f != "pills") {
+            self.bar.backing = Backing::Always;
+        }
     }
     /// Without ours, those of Windows are all there is.
     pub fn hides_banners(&self) -> bool {
@@ -1525,6 +1542,18 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_of_this_fork_go_on_under_their_new_names() {
+        let old = "[alerts]\nreplace = true\n[look]\nprogress = true\n[bar]\ncompact = true\nform = \"full\"\n";
+        let c = Config::parse(old);
+        assert!(c.alerts.only_ours && c.pill.progress);
+        assert_eq!((c.bar.meters, c.bar.backing), (Meters::Compact, Backing::Always));
+        // What was chosen since counts.
+        let c = Config::parse(&format!("{old}meters = \"number\"\nbacking = \"off\"\n[pill]\nprogress = false\n"));
+        assert_eq!((c.bar.meters, c.bar.backing, c.pill.progress), (Meters::Number, Backing::Off, false));
+        let c = Config::parse("[bar]\nform = \"pills\"\ncompact = false\n");
+        assert_eq!(c.bar, Bar::default());
+    }
     #[test]
     fn a_reset_touches_only_what_it_names() {
         let mut c = Config::default();
