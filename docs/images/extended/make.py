@@ -46,9 +46,12 @@ class Scene:
         """The sound wave, and the light around the pill: the same numbers as in crates/compose/src/glow.rs."""
         c=np.array(v['wave']['colour'][:3])*255; bx,by,bw,bh=v['wave']['at']
         n=4; l=Image.new('L',(round(bw*S*n),round(bh*S*n)),0); d=ImageDraw.Draw(l)
-        for i,k in enumerate((.45,.8,1,.6,.35)):
-            m=(i+.5)*bw/5; d.rounded_rectangle([round(q*S*n) for q in (m-1.6,bh/2*(1-k),m+1.6,bh/2*(1+k))],1.6*S*n,fill=255)
-        l=l.resize((round(bw*S),round(bh*S)),Image.LANCZOS); s.im.paste(tuple(int(q) for q in c),(round((x+bx)*S),round((y+by)*S)),l)
+        for i,k in enumerate((.95,.8,.9,.6,.7,.45,.5,.3,.35)):
+            m=(i+.5)*bw/9; d.rounded_rectangle([round(q*S*n) for q in (m-.95,bh/2*(1-k),m+.95,bh/2*(1+k))],.95*S*n,fill=255)
+        # Bright in the middle, and fainter towards the tips.
+        l=np.asarray(l.resize((round(bw*S),round(bh*S)),Image.LANCZOS)).astype(float); far=np.abs(np.linspace(-1,1,l.shape[0]))[:,None]
+        core=c*.6+255*.4 if s.dark else c; col=np.broadcast_to((core*(1-far)+c*far)[:,None],l.shape+(3,)).astype('uint8')
+        s.im.paste(Image.fromarray(col),(round((x+bx)*S),round((y+by)*S)),Image.fromarray((l*(1-.55*far)).astype('uint8')))
         R,D=13.,9.; w,h=v['at'][2:]; q=v['radius']; H,W=round((h+2*R)*S),round((w+2*R)*S)
         yy,xx=np.mgrid[0:H,0:W]; px=(xx+.5)/S-R; py=(yy+.5)/S-R
         qx=np.abs(px-w/2)-w/2+q; qy=np.abs(py-h/2)-h/2+q; d=np.hypot(qx.clip(0),qy.clip(0))+np.maximum(qx,qy).clip(None,0)-q

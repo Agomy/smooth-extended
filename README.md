@@ -33,6 +33,11 @@ count.
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/sounds-still.jpg"><img src="docs/images/extended/sounds.webp" alt="Light comes up below two apps that play something, and one turns grey while it is muted"></picture></p>
 
+**How many are waiting?** What an app counts, such as unread messages, glows around its icon: one notch for each, and from six on a whole line. The
+icon itself stays free, and the number is there when you point at it.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/counts-still.jpg"><img src="docs/images/extended/counts.webp" alt="Notches of light come up around the icon of a mail app one after the other, become a whole line and go away"></picture></p>
+
 **A deck of players.** When several programs have something to play, their cards lie on top of each other. Turn them with the wheel.
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/cards-still.jpg"><img src="docs/images/extended/cards.webp" alt="The cards of three players turn one after the other"></picture></p>
@@ -40,8 +45,11 @@ count.
 ### And there is more
 
 - **Dashboard:** one screen with everything Smooth measures: every thread of the processor, the graphics card, memory, disks and network, the last
-  five minutes of each, the programs that use the most, and the batteries of your devices. Open it with the arrows at the top of one of those panels,
-  or type “Dashboard” into the search.
+  5, 15 or 60 minutes of each, the programs that use the most, and the batteries of your devices. Open it with the arrows at the top of one of those
+  panels, or type “Dashboard” into the search. With *Settings → General → Record for the dashboard all the time* it knows the last hour as soon as it
+  opens, also that of a game.
+- **Too much is easy to see:** amber from 80% and red from 90%, on the bar, in the panels and on the dashboard, and in °C for the graphics card. In the
+  curves of the dashboard only the part above is coloured, so you see when it was.
 - **Processor:** every core has its own graph, with a line for each of its threads. The list says which program has a thread that cannot go any
   faster, even while the processor as a whole looks bored.
 - **Memory:** a bar shows in colours which programs take it.

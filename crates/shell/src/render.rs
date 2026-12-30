@@ -806,6 +806,10 @@ fn layers(
             ("pill-volume", Some(v)) => st.sound.volume = v,
             ("pill-timer", Some(v)) => st.timer = Some(Timer { total: 600, ends: Instant::now(), paused: None, focus: false }).map(|t| Timer { ends: t.ends + Duration::from_secs_f32(v), ..t }),
             ("bar-music" | "player-deck", Some(v)) => song(&mut st, v as usize),
+            ("badges", Some(v)) => {
+                st.badges.clear();
+                st.numbers = [("mail", v as usize), ("radio", 2)].into_iter().filter(|a| a.1 > 0).map(|a| (a.0.into(), a.1.to_string())).collect();
+            }
             ("bar-music", None) => {
                 let n = value.strip_prefix("note").and_then(|n| n.parse::<usize>().ok()).and_then(|n| st.notes.get(n));
                 st.toast = n.map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
@@ -874,7 +878,15 @@ fn layers(
                 let bgra = gfx.offscreen(w, h, scale * 1.5, |p| draw_sprite(p, &st.pal, &s.draw, p.area()))?;
                 let name = file(&format!("-{i}"));
                 os::image::save_png(&dir.join(&name), &Pixels { w, h, bgra })?;
-                sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
+                let mut sprite = serde_json::json!({ "key": s.key, "at": four(s.r), "file": name });
+                if let Some(b) = &s.badge {
+                    let (a, k, name) = (b.place(s.r), scale * 1.5, file(&format!("-{i}-badge")));
+                    let (w, h) = ((a.w * k).ceil() as u32, (a.h * k).ceil() as u32);
+                    let bgra = gfx.offscreen(w, h, k, |p| b.draw(p, rect(s.r.x - a.x, s.r.y - a.y, s.r.w, s.r.h), p.area()))?;
+                    os::image::save_png(&dir.join(&name), &Pixels { w, h, bgra })?;
+                    sprite["badge"] = serde_json::json!({ "at": four(a), "file": name });
+                }
+                sprites.push(sprite);
             }
             if let Some(d) = out.deck {
                 let (f, k) = (d.front, scale * 1.5);

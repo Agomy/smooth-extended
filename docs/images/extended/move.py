@@ -1,6 +1,6 @@
 """Makes the moving pictures of the README from views that Smooth drew itself, with made-up data. Needs Pillow, numpy and scipy.
 
-    python docs/images/extended/move.py target/release/smooth.exe docs/images/extended [music notes shapes apps cards sounds]
+    python docs/images/extended/move.py target/release/smooth.exe docs/images/extended [music notes shapes apps cards sounds counts]
 
 The parts, their places and the colours come from the program. Its springs (crates/motion) and its light (crates/compose/src/glow.rs) are
 written down here once more. The pointer and the switch between the shapes are staged.
@@ -9,7 +9,7 @@ import json,math,os,subprocess,sys,tempfile,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image,ImageDraw,ImageFont
 from scipy.ndimage import gaussian_filter
-SMOOTH,OUT=map(os.path.abspath,sys.argv[1:3]); WHICH=sys.argv[3:] or ['music','notes','shapes','apps','cards','sounds']
+SMOOTH,OUT=map(os.path.abspath,sys.argv[1:3]); WHICH=sys.argv[3:] or ['music','notes','shapes','apps','cards','sounds','counts']
 FPS=25; D=tempfile.mkdtemp()
 FOLLOW=(22.,.82); CALM=(18.,1.)
 
@@ -105,9 +105,10 @@ class Stage:
             q=p['at']; s.pic(p['file'],x+q[0],y+q[1],q[2],q[3],a,l)
     def bars(s,v,x,y,t,length,a=1.,col=None):
         bx,by,bw,bh=v['wave']['at']; c=np.array(col if col is not None else v['wave']['colour'][:3])*255
-        for i in range(5):
-            u=2*math.pi*t/length; k=min(max(.5+.27*math.sin(u*(13+3*i)+i*1.9)+.23*math.sin(u*(23-2*i)+i),0),1); h=3.2+(bh-3.2)*k; m=x+bx+(i+.5)*bw/5
-            s.over(c,(.5-s.far((m-1.6,y+by+(bh-h)/2,3.2,h),1.6)*s.k).clip(0,1)*a)
+        far=(np.abs(s.py-y-by-bh/2)/(bh/2)).clip(0,1); col=(c*.6+255*.4)*(1-far[...,None])+c*far[...,None]; fade=a*(1-.55*far)
+        for i in range(9):
+            u=2*math.pi*t/length; k=min(max(.52-.02*i+.27*math.sin(u*(13+2*i)+i*1.9)+.23*math.sin(u*(27-2*i)+i),0),1); h=1.9+(bh-1.9)*k; m=x+bx+(i+.5)*bw/9
+            s.over(col,(.5-s.far((m-.95,y+by+(bh-h)/2,1.9,h),.95)*s.k).clip(0,1)*fade)
     def pointer(s,x,y,a=1.,press=0.):
         n=8; z=s.k*n*(1-.12*press); W=round(16*s.k*n); i=Image.new('L',(W,W*3//2),0); o=i.copy()
         p=[(1,1),(1,16.2),(4.7,12.8),(7.1,18.4),(9.6,17.3),(7.2,11.9),(12.2,11.5)]; p=[(q[0]*z+n,q[1]*z+n) for q in p]
@@ -291,6 +292,19 @@ def sounds():
         for k,p in q.items(): put(p,1.)
         put(u['dot:Books'],r)
     save('sounds',s,L,draw,5.6)
+
+def counts():
+    N=[0,1,2,3,4,5,8]; l=layers('counts',*[f'badges:{n}' for n in N]); V=[l.bar(f'badges:{n}')['apps'] for n in N]; A=V[0]; L=8.; x,y,w,h=A['at']
+    s=Stage(l,560,92,2.3,x+w/2-280,1080-92,soft=60); T=[(.8,1),(1.6,2),(2.4,3),(3.2,4),(4.,5),(4.8,6),(7.,0)]
+    see=[Track(L,*[(t,float(n==i)) for t,n in T],way=(16.,1.)) for i in range(len(N))]
+    def draw(t):
+        for v in l.bar('badges:0').values(): s.shadow(v['at'],v['radius']); s.glass(v['at'],v['radius'])
+        for k,v in l.bar('badges:0').items(): s.view(v,*v['at'][:2])
+        for i,v in enumerate(V):
+            for p in v['sprites']:
+                b=p.get('badge')
+                if b and (p['key']=='Mail' or i==0): q=b['at']; s.pic(b['file'],x+q[0],y+q[1],q[2],q[3],min(max(see[i](t),0),1) if p['key']=='Mail' else 1.)
+    save('counts',s,L,draw,3.1)
 if __name__=='__main__':
     with ProcessPoolExecutor() as p:
         for r in [p.submit(globals()[n]) for n in WHICH]: r.result()
