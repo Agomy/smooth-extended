@@ -1117,6 +1117,11 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
     }
 }
 
+/// The mark below the app in front. In light it has the same colour, as two next to each other would clash; the grey of a muted
+/// app goes with any.
+fn front(accent: Color, light: Option<Color>) -> Color {
+    light.filter(|l| l.a >= 1.0).unwrap_or(accent)
+}
 /// Where the light goes that tells of sound: along the edge of the glass, below the icon at `r`.
 fn shine(key: &str, r: Rect, edge: Edge, col: Color) -> Sprite {
     let (n, deep) = (34.0, 18.0);
@@ -1182,7 +1187,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 _ if alert => tr("Wants your attention").into(),
                 _ => String::new(),
             };
-            let light = st.sound_light(t).map(|c| shine(&key, r, edge, c));
+            let light = st.sound_light(t);
             let icon = place(r, icon, edge);
             let draw = match st.app_icon(&t.id) {
                 Some(b) => Drawn::Icon(b, 1.0),
@@ -1217,13 +1222,13 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 let col = if alert {
                     c.warn
                 } else if on {
-                    c.accent
+                    front(c.accent, light)
                 } else {
                     c.faint
                 };
                 ui.out.sprites.push(Sprite { key: format!("dot:{key}"), r: mark(r, edge, edge.turn(r.center_point()).0 - w / 2.0, w), draw: Drawn::Dot(col), badge: None, magnify: false });
             }
-            ui.out.sprites.extend(light);
+            ui.out.sprites.extend(light.map(|col| shine(&key, r, edge, col)));
         });
     }
     if n < tasks.len() {
@@ -1244,12 +1249,13 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 };
                 ui.out.sprites.push(Sprite { key: button(st, t).key, r: at, draw, badge: None, magnify: false });
             }
+            let light = rest.iter().find_map(|t| st.sound_light(t));
             if alert || rest.iter().any(on) {
-                let col = if alert { c.warn } else { c.accent };
+                let col = if alert { c.warn } else { front(c.accent, light) };
                 let dot = mark(r, edge, edge.turn(r.center_point()).0 - 8.0, 16.0);
                 ui.out.sprites.push(Sprite { key: "dot:more".into(), r: dot, draw: Drawn::Dot(col), badge: None, magnify: false });
             }
-            ui.out.sprites.extend(rest.iter().find_map(|t| st.sound_light(t)).map(|c| shine("more", r, edge, c)));
+            ui.out.sprites.extend(light.map(|col| shine("more", r, edge, col)));
             ui.spot(cell(r, edge, 36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
@@ -1819,6 +1825,12 @@ pub fn code(ui: &mut Ui) {
 mod tests {
     fn plain() -> smooth_platform::util::SystemLook {
         smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None }
+    }
+    #[test]
+    fn the_app_in_front_has_one_colour_with_its_light() {
+        use smooth_core::color::Color;
+        let red = Color::BLACK.mix(Color::WHITE, 0.5);
+        assert_eq!([None, Some(red), Some(red.alpha(0.5))].map(|l| super::front(Color::WHITE, l)), [Color::WHITE, red, Color::WHITE]);
     }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
