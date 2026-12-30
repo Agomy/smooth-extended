@@ -585,6 +585,10 @@ pub fn ancestry(pid: u32) -> Vec<u32> {
     }
     out
 }
+/// The program that shows something with the web view of Windows, by a process of that.
+pub fn host(pid: u32) -> Option<String> {
+    ancestry(pid).into_iter().filter_map(process_path).find(|p| !p.to_lowercase().ends_with("\\msedgewebview2.exe"))
+}
 /// SHA-256 in small hexadecimal letters; empty if Windows cannot say.
 pub fn sha256(b: &[u8]) -> String {
     use windows::Win32::Security::Cryptography::*;

@@ -46,6 +46,7 @@ colours of the programs that sent something.
   has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
 - **Each screen as you like it:** the shape, the distance from the edge, the background, the space that is kept for the bar, the open apps and how much
   the meters show can differ from screen to screen. Choose one with *Settings for* at the top of the pages *Bar* and *Islands*.
+- **Who makes that sound:** light below an app on the bar shows that it can be heard, in the colour of the app, and grey while it is muted.
 - **Notification area:** the menus of programs such as Steam and G HUB open where they should.
 - **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
 

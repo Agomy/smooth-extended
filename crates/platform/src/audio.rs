@@ -3,9 +3,12 @@
 use crate::util::{process_path, take};
 use crate::Post;
 use smooth_core::hush::{out, Hush};
+use smooth_core::sound::Heard;
+pub use smooth_core::sound::Voice;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{E_ACCESSDENIED, PROPERTYKEY};
@@ -37,6 +40,8 @@ pub struct Sound {
     pub device: String,
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
+    /// Programs that play something, on any output, while `WatchVoices` is on.
+    pub voices: Vec<Voice>,
     /// The program that `SessionStep` was just for, and how loud it is now.
     pub stepped: Option<(String, f32)>,
 }
@@ -58,6 +63,8 @@ pub enum Cmd {
     Watch(bool),
     /// The same for the microphones.
     WatchMicrophones(bool),
+    /// Say which programs can be heard.
+    WatchVoices(bool),
     /// Mute every microphone, or let them hear again.
     MuteMicrophones(bool),
 }
@@ -128,6 +135,7 @@ impl IAudioSessionEvents_Impl for Listener_Impl {
         Ok(())
     }
     fn OnSimpleVolumeChanged(&self, _: f32, _: BOOL, _: *const GUID) -> Result<()> {
+        self.0();
         Ok(())
     }
     fn OnChannelVolumeChanged(&self, _: u32, _: *const f32, _: u32, _: *const GUID) -> Result<()> {
@@ -163,6 +171,9 @@ fn microphones(e: &IMMDeviceEnumerator) -> Result<Vec<(String, IMMDevice)>> {
         (0..c.GetCount()?).map(|i| c.Item(i).and_then(|d| Ok((take(d.GetId()?), d)))).collect()
     }
 }
+
+/// Programs often change several things at once about their sound.
+const SETTLE: Duration = Duration::from_millis(100);
 
 type Control = (IAudioSessionControl2, ISimpleAudioVolume, String);
 fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
@@ -202,8 +213,9 @@ fn sessions(d: &IMMDevice) -> Vec<Session> {
     out
 }
 
-/// Tracks which programs use a microphone.
+/// Tracks which programs use a microphone, or an output.
 pub struct Ears {
+    flow: EDataFlow,
     e: IMMDeviceEnumerator,
     listener: ComObject<Listener>,
     /// Our event subscriptions. Must be kept alive, and renewed on each call to `recording`.
@@ -215,12 +227,21 @@ pub struct Ears {
 impl Ears {
     /// `changed` is called on other threads and must return at once. After it, ask `recording` again.
     pub fn new(changed: impl Fn() + 'static) -> Result<Ears> {
-        let ears = Ears { e: enumerator()?, listener: ComObject::new(Listener(Box::new(changed))), held: vec![], refused: vec![] };
+        Ears::on(eCapture, changed)
+    }
+    fn on(flow: EDataFlow, changed: impl Fn() + 'static) -> Result<Ears> {
+        let ears = Ears { flow, e: enumerator()?, listener: ComObject::new(Listener(Box::new(changed))), held: vec![], refused: vec![] };
         unsafe { ears.e.RegisterEndpointNotificationCallback(&ears.listener.to_interface::<IMMNotificationClient>())? };
         Ok(ears)
     }
-    /// Register before reading so we don't miss any events.
     pub fn recording(&mut self) -> Vec<String> {
+        let mut out: Vec<_> = self.active().into_iter().map(|v| v.exe).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+    /// Register before reading so we don't miss any events.
+    fn active(&mut self) -> Vec<Voice> {
         let (on_new, on_state): (IAudioSessionNotification, IAudioSessionEvents) = (self.listener.to_interface(), self.listener.to_interface());
         let mut out = vec![];
         unsafe {
@@ -228,7 +249,7 @@ impl Ears {
                 let _ = m.UnregisterSessionNotification(&on_new);
                 list.iter().for_each(|c| drop(c.0.UnregisterAudioSessionNotification(&on_state)));
             }
-            let Ok(all) = self.e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) else { return out };
+            let Ok(all) = self.e.EnumAudioEndpoints(self.flow, DEVICE_STATE_ACTIVE) else { return out };
             let all: Vec<_> = (0..all.GetCount().unwrap_or(0)).filter_map(|i| all.Item(i).ok()).filter_map(|d| Some((d.GetId().map(take).ok()?, d))).collect();
             self.refused.retain(|r| all.iter().any(|d| d.0 == *r));
             for (id, d) in all {
@@ -247,17 +268,18 @@ impl Ears {
                 let _ = m.RegisterSessionNotification(&on_new);
                 // Windows only reports new sessions after the existing ones have been counted, which this does.
                 let list = controls_of(&m).unwrap_or_default();
-                for (c, _, exe) in &list {
+                for (c, v, exe) in &list {
                     let _ = c.RegisterAudioSessionNotification(&on_state);
                     if !exe.is_empty() && c.GetState().is_ok_and(|s| s == AudioSessionStateActive) {
-                        out.push(exe.clone());
+                        let muted = v.GetMute().is_ok_and(|m| m.as_bool()) || v.GetMasterVolume().is_ok_and(|v| v <= 0.001);
+                        // What a program shows with the web view of Windows is its own sound.
+                        let own = exe.to_lowercase().ends_with("\\msedgewebview2.exe").then(|| c.GetProcessId().ok().and_then(crate::util::host)).flatten();
+                        out.push(Voice { exe: own.unwrap_or_else(|| exe.clone()), muted });
                     }
                 }
                 self.held.push((m, list));
             }
         }
-        out.sort();
-        out.dedup();
         out
     }
 }
@@ -297,6 +319,10 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut listen = false;
         let mut inputs: Vec<(String, IAudioEndpointVolume)> = vec![];
         let mut hush = Hush::default();
+        // Who can be heard. Whatever changes there rings, and a look follows a moment later, as it often rings many times.
+        let rang = Arc::new(AtomicBool::new(false));
+        let mut ears: Option<Ears> = None;
+        let (mut heard, mut look): (Heard, Option<Instant>) = Default::default();
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
@@ -370,6 +396,16 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
                 Cmd::Watch(w) => watch = *w,
                 Cmd::WatchMicrophones(w) => listen = *w,
+                Cmd::WatchVoices(w) if *w != ears.is_some() => {
+                    let (rang, own) = (rang.clone(), own.clone());
+                    let ring = move || {
+                        if !rang.swap(true, Relaxed) {
+                            let _ = own.send(Cmd::Refresh);
+                        }
+                    };
+                    ears = w.then(|| Ears::on(eRender, ring).ok()).flatten();
+                    (heard, look) = (Heard::default(), ears.is_some().then(Instant::now));
+                }
                 _ => {}
             }
             let there = if listen { microphones(&e).unwrap_or_default() } else { vec![] };
@@ -392,7 +428,15 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             let quiet = if listen { out(&muted()) } else { last.quiet };
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
+            let moment = Instant::now();
+            if rang.swap(false, Relaxed) && ears.is_some() {
+                look = look.or(Some(moment + SETTLE));
+            }
+            if let Some(ears) = ears.as_mut().filter(|_| look.is_some_and(|t| t <= moment)) {
+                look = None;
+                heard.look(&ears.active(), moment);
+            }
+            let mut now = Sound { voices: heard.voices(moment), device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
@@ -406,7 +450,10 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             next = match kept.take() {
                 Some(c) => c,
-                None => match if watch { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
+                None => match match [watch.then(|| moment + Duration::from_millis(900)), look, heard.next(moment)].into_iter().flatten().min() {
+                    Some(t) => rx.recv_timeout(t.saturating_duration_since(Instant::now())),
+                    None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                } {
                     Ok(c) => c,
                     Err(RecvTimeoutError::Timeout) => Cmd::Refresh,
                     Err(_) => break,
@@ -665,6 +712,21 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "listens to this computer for ten seconds"]
+    fn who_can_be_heard() {
+        let (tx, rx) = channel();
+        let to = start(Arc::new(move |s: Sound| drop(tx.send((Instant::now(), s.voices)))));
+        let _ = to.send(Cmd::WatchVoices(true));
+        let begin = Instant::now();
+        let mut n = 0;
+        while let Ok((at, v)) = rx.recv_timeout(Duration::from_secs(10).saturating_sub(begin.elapsed())) {
+            n += 1;
+            let names: Vec<_> = v.iter().map(|v| (v.exe.rsplit('\\').next().unwrap_or_default(), v.muted)).collect();
+            println!("{:>6} ms {names:?}", (at - begin).as_millis());
+        }
+        assert!(n < 30, "it only speaks up when something changes");
+    }
     #[test]
     fn the_bars_fall_as_fast_when_they_move_less_often() {
         let after = |beat: Duration, n: usize| {

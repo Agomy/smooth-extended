@@ -201,6 +201,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.code = None;
             return Some(vec![]);
         }
+        // Apps that make sound, one of them in front and one muted.
+        "bar-sounds" => {
+            st.code = None;
+            let voice = |exe: &str, muted| os::audio::Voice { exe: exe.into(), muted };
+            st.sound.voices = vec![voice("calculator", false), voice("terminal", false), voice("explorer", true)];
+            for (i, exe) in [(0, "explorer"), (2, "calculator"), (4, "terminal")] {
+                let windows = st.tasks[i].windows.clone();
+                st.wins.iter_mut().filter(|w| windows.contains(&w.hwnd)).for_each(|w| w.exe = exe.into());
+            }
+            return Some(vec![]);
+        }
         // Three players, one behind the other.
         "deck" | "player-deck" => {
             let player = |key, app: &str| os::media::Player { key, app: app.into(), playing: key < 3, can_play_pause: true, can_prev: true, can_next: true };
@@ -1209,6 +1220,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        voices: vec![],
         volume: 0.62,
         muted: false,
         quiet: Some(false),

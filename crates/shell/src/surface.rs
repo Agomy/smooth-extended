@@ -834,7 +834,10 @@ impl Page {
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
-                        kids.InsertAtTop(&holder)?;
+                        match s.draw {
+                            Drawn::Shine(..) => kids.InsertAtBottom(&holder)?,
+                            _ => kids.InsertAtTop(&holder)?,
+                        }
                         live.pic = Some((holder, l));
                     }
                     let (holder, l) = live.pic.as_ref().unwrap();
@@ -871,6 +874,8 @@ impl Page {
                         go(holder, h!("Offset.X"), on.map(|_| f.x + (f.w - r.w) * ground.0), r.x, on, Duration::ZERO)?;
                         go(holder, h!("Offset.Y"), on.map(|_| f.y + (f.h - r.h) * ground.1), r.y, on, Duration::ZERO)?;
                         scale(&l.visual, on.map(|_| f.w / r.w), 1.0, on, Duration::ZERO)?;
+                    } else if fresh && matches!(s.draw, Drawn::Shine(..)) {
+                        fade(holder, Some(0.0), 1.0, cx.motion.verse().1, Duration::ZERO)?;
                     } else if fresh && !first {
                         // Several at once come one after another.
                         let after = cx.motion.wave(new as f32 * 150.0);
@@ -886,9 +891,12 @@ impl Page {
         }
         let out = cx.motion.popover();
         for (_, l) in old {
+            let light = matches!(l.sprite.draw, Drawn::Shine(..));
             let v: Visual = match (&l.pic, &l.dot) {
                 (Some((holder, l)), _) => {
-                    zoom(&l.visual, None, 0.4, out)?;
+                    if !light {
+                        zoom(&l.visual, None, 0.4, out)?;
+                    }
                     holder.cast()?
                 }
                 (_, Some(d)) => d.visual.cast()?,

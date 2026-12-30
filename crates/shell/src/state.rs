@@ -1533,7 +1533,34 @@ impl State {
     }
     /// How far an app is with something; of several windows the one that will take longest.
     pub fn progress(&self, t: &Task) -> Option<os::tray::Progress> {
-        t.windows.iter().filter_map(|w| self.progress.get(w)).filter(|_| self.cfg.bar.badges).min_by_key(|p| p.percent).copied()
+        t.windows.iter().filter_map(|w| self.progress.get(w)).filter(|_| self.cfg.bar.badges && !self.only_plays(t)).min_by_key(|p| p.percent).copied()
+    }
+    /// A player of music or films and nothing else. Some leave a number there that says nothing, and the song has its light.
+    fn only_plays(&self, t: &Task) -> bool {
+        let windows = || self.wins.iter().filter_map(|w| Some((self.owner.get(&w.hwnd)?.as_str(), w.aumid.as_str(), w.exe.as_str())));
+        self.players.iter().any(|p| smooth_core::tasks::media_owner(&p.app, windows()) == Some(&t.id)) && !windows().any(|w| w.0 == t.id && smooth_core::sound::is_browser(w.2))
+    }
+    /// The light below an app that makes sound: in its own colour, or a faint grey when nothing of it comes out.
+    pub fn sound_light(&self, t: &Task) -> Option<Color> {
+        if !self.cfg.bar.sounds {
+            return None;
+        }
+        let mine = |exe: &str| {
+            let mut of = self.wins.iter().filter(|w| w.exe.eq_ignore_ascii_case(exe)).filter_map(|w| self.owner.get(&w.hwnd)).peekable();
+            if of.peek().is_some() {
+                return of.any(|id| *id == t.id);
+            }
+            // It may play on without a window.
+            let apps: Vec<(&str, &str)> = self.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+            smooth_core::tasks::match_app("", exe, &apps).is_some_and(|i| self.apps[i].id == t.id)
+        };
+        let mut all = self.sound.voices.iter().filter(|v| mine(&v.exe)).peekable();
+        all.peek()?;
+        Some(match self.sound.muted || all.all(|v| v.muted) {
+            true => self.pal.dim.alpha(0.5),
+            false if self.pal.edge.is_some() => self.pal.accent,
+            false => self.app_color(&t.id),
+        })
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
@@ -1959,6 +1986,32 @@ pub mod tests {
             st.progress(&Task { id: "a".into(), windows: windows.to_vec(), pinned: false }).map(|p| p.percent)
         };
         assert_eq!((of(&[1, 2, 3], true), of(&[1, 2], true), of(&[1], true), of(&[2], false)), (Some(12), Some(98), None, None));
+    }
+    #[test]
+    fn light_shows_who_makes_sound() {
+        let win = |hwnd, exe: &str| os::wins::Win { hwnd, title: String::new(), aumid: String::new(), exe: exe.into(), pid: 1, minimized: false, monitor: 1 };
+        let voice = |exe: &str, muted| os::audio::Voice { exe: exe.into(), muted };
+        let task = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), pinned: true };
+        let mut st = with(vec![os::apps::App { id: "tray".into(), target: r"C:\Tray\tray.exe".into(), ..Default::default() }]);
+        st.wins = vec![win(1, r"C:\Song\song.exe"), win(2, r"C:\Web\brave.exe")];
+        st.owner = [(1, "song".to_string()), (2, "web".to_string())].into();
+        let (song, web, tray) = (task("song", &[1]), task("web", &[2]), task("tray", &[]));
+        assert_eq!(st.sound_light(&song), None);
+        st.sound.voices = vec![voice(r"c:\song\Song.exe", false), voice(r"C:\Tray\tray.exe", true)];
+        assert_eq!((st.sound_light(&song), st.sound_light(&web)), (Some(st.pal.accent), None));
+        assert_eq!(st.sound_light(&tray), Some(st.pal.dim.alpha(0.5)), "without a window, and muted");
+        st.sound.muted = true;
+        assert_eq!(st.sound_light(&song), Some(st.pal.dim.alpha(0.5)), "the whole computer is");
+        st.cfg.bar.sounds = false;
+        assert_eq!(st.sound_light(&song), None);
+
+        // What a player says about its progress means nothing, what a browser says does.
+        let player = |key, app: &str| os::media::Player { key, app: app.into(), playing: true, can_play_pause: true, can_prev: true, can_next: true };
+        let at = os::tray::Progress { percent: 17, pace: os::tray::Pace::Going };
+        st.progress = [(1, at), (2, at)].into();
+        assert!(st.progress(&song).is_some());
+        st.players = vec![player(1, "song.exe"), player(2, "brave.exe")];
+        assert!(st.progress(&song).is_none() && st.progress(&web).is_some());
     }
     #[test]
     fn a_pinned_profile_is_known_without_a_window() {

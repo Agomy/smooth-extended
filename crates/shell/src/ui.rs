@@ -4,6 +4,7 @@ use crate::state::*;
 use smooth_compose::reading::starts_rtl;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
+use smooth_core::config::Edge;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -204,6 +205,8 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    /// Light that comes in from that edge of the picture.
+    Shine(Color, Edge),
     /// The mark of Start.
     Mark,
     /// The same as four plain squares.
@@ -221,6 +224,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Shine(a, x), Drawn::Shine(b, y)) => a == b && x == y,
             (Drawn::Mark, Drawn::Mark) | (Drawn::Squares, Drawn::Squares) => true,
             _ => false,
         }
@@ -616,6 +620,25 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Shine(col, edge) => {
+            const STEP: f32 = 0.5;
+            let (long, deep) = edge.turn((r.w, r.h));
+            // Full in the middle, and gone at both ends.
+            let along: Vec<(f32, f32)> = (0..=10).map(|i| i as f32 / 10.0).map(|x| (x, (-(((x - 0.5) / 0.31).powi(4))).exp() * (1.0 - (2.0 * x - 1.0).powi(8)))).collect();
+            for i in 0..(deep / STEP) as i32 {
+                let d = i as f32 * STEP;
+                // A bright line on the edge, and from there a shine that reaches the icon.
+                let k = (2.6 - d).clamp(0.0, 1.0).max(0.7 * (-(d / 6.5).powf(1.2)).exp() * (1.0 - d / deep));
+                let stops: Vec<_> = along.iter().map(|(x, a)| (*x, col.alpha(col.a * k * a))).collect();
+                let s = match edge {
+                    Edge::Bottom => rect(r.x, r.bottom() - d - STEP, long, STEP),
+                    Edge::Top => rect(r.x, r.y + d, long, STEP),
+                    Edge::Left => rect(r.x + d, r.y, STEP, long),
+                    Edge::Right => rect(r.right() - d - STEP, r.y, STEP, long),
+                };
+                p.fill_gradient(s, 0.0, &stops, !edge.upright());
+            }
+        }
         // Four drops around a point, or four squares; the same in every language.
         Drawn::Mark | Drawn::Squares => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

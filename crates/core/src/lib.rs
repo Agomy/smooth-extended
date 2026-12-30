@@ -42,6 +42,7 @@ pub mod removal;
 pub mod search;
 pub mod secrets;
 pub mod seen;
+pub mod sound;
 pub mod start;
 pub mod stash;
 pub mod stats;

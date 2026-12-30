@@ -533,6 +533,8 @@ pub struct Bar {
     pub jumps: bool,
     /// The numbers and small pictures programs put on their icons, such as unread messages.
     pub badges: bool,
+    /// Light below the apps that can be heard.
+    pub sounds: bool,
     pub previews: Previews,
     /// Show a window whole while pointing at its preview.
     pub peek: bool,
@@ -1243,6 +1245,7 @@ impl Default for Bar {
             labels: true,
             jumps: true,
             badges: true,
+            sounds: true,
             previews: Previews::Always,
             peek: false,
             meters: Meters::Full,

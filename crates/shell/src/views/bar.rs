@@ -1117,6 +1117,18 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
     }
 }
 
+/// Where the light goes that tells of sound: along the edge of the glass, below the icon at `r`.
+fn shine(key: &str, r: Rect, edge: Edge, col: Color) -> Sprite {
+    let (n, deep) = (34.0, 18.0);
+    let at = match edge {
+        Edge::Bottom => rect(r.cx() - n / 2.0, r.bottom() - deep, n, deep),
+        Edge::Top => rect(r.cx() - n / 2.0, r.y, n, deep),
+        Edge::Left => rect(r.x, r.cy() - n / 2.0, deep, n),
+        Edge::Right => rect(r.right() - deep, r.cy() - n / 2.0, deep, n),
+    };
+    Sprite { key: format!("sound:{key}"), r: at, draw: Drawn::Shine(col, edge), badge: None, magnify: false }
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
     let icon = st.cfg.bar.icon_size;
@@ -1170,6 +1182,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 _ if alert => tr("Wants your attention").into(),
                 _ => String::new(),
             };
+            let light = st.sound_light(t).map(|c| shine(&key, r, edge, c));
             let icon = place(r, icon, edge);
             let draw = match st.app_icon(&t.id) {
                 Some(b) => Drawn::Icon(b, 1.0),
@@ -1210,6 +1223,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 };
                 ui.out.sprites.push(Sprite { key: format!("dot:{key}"), r: mark(r, edge, edge.turn(r.center_point()).0 - w / 2.0, w), draw: Drawn::Dot(col), badge: None, magnify: false });
             }
+            ui.out.sprites.extend(light);
         });
     }
     if n < tasks.len() {
@@ -1235,6 +1249,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 let dot = mark(r, edge, edge.turn(r.center_point()).0 - 8.0, 16.0);
                 ui.out.sprites.push(Sprite { key: "dot:more".into(), r: dot, draw: Drawn::Dot(col), badge: None, magnify: false });
             }
+            ui.out.sprites.extend(rest.iter().find_map(|t| st.sound_light(t)).map(|c| shine("more", r, edge, c)));
             ui.spot(cell(r, edge, 36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }

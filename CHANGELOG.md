@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+2
+
+### New
+
+- Light below an app on the bar shows that it makes sound, in the colour of the app. It is grey while the app is muted. Short tones do not count. Turn it
+  off under Settings → Apps and windows → Show which apps make sound.
+
+### Fixed
+
+- Players such as Spotify keep their dot on the bar. A line that never moved had taken its place.
+
 ## 0.7.1+1
 
 Smooth Extended on top of the original's 0.7.1. Everything new in its versions 0.7.0 and 0.7.1 is in it: a bar that can stand upright,

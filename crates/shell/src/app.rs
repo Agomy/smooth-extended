@@ -391,6 +391,8 @@ pub struct App {
     listening: Option<String>,
     /// Whether the volume of single programs can be seen.
     mixing: bool,
+    /// Whether it is told which programs can be heard.
+    voices: bool,
     /// Songs whose words were asked for, `None` until there is an answer.
     songs: HashMap<String, Option<Vec<Song>>>,
     /// The song to ask for next.
@@ -583,6 +585,7 @@ impl App {
             looks: 0,
             listening: None,
             mixing: false,
+            voices: false,
             songs: HashMap::new(),
             wish: String::new(),
             sings: false,
@@ -907,6 +910,10 @@ impl App {
         };
         if mixing != std::mem::replace(&mut self.mixing, mixing) {
             let _ = self.to.audio.send(audio::Cmd::Watch(mixing));
+        }
+        let voices = self.st.cfg.bar.sounds && self.shows(|i| i == Island::Apps);
+        if voices != std::mem::replace(&mut self.voices, voices) {
+            let _ = self.to.audio.send(audio::Cmd::WatchVoices(voices));
         }
         let sings = self.sings();
         if sings && !self.sings {
@@ -1718,6 +1725,10 @@ impl App {
             }
             Msg::Sound(mut s) => {
                 let louder = s.stepped.take().and_then(|(exe, v)| Some((st.owner.get(&st.wins.iter().find(|w| w.exe == exe)?.hwnd)?.clone(), v)));
+                if st.sound.voices != s.voices {
+                    st.sound.voices.clone_from(&s.voices);
+                    self.dirty |= topic::PLAYERS;
+                }
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
