@@ -669,6 +669,14 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+/// The bars of the music in a colour: in the middle, and at their tips.
+pub fn wave_colors(c: &Palette, col: Color) -> (Color, Color) {
+    match (&c.edge, c.dark) {
+        (Some(_), _) => (col, col),
+        (None, true) => (col.mix(Color::WHITE, 0.4), col.alpha(col.a * 0.45)),
+        (None, false) => (col, col.alpha(col.a * 0.45)),
+    }
+}
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),

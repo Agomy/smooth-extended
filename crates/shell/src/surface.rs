@@ -469,7 +469,7 @@ pub struct Page {
     ring: Option<Frame>,
     focus: Option<Frame>,
     caret: Option<Caret>,
-    wave: Option<(Rect, Color, Wave)>,
+    wave: Option<(Rect, (Color, Color), Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
     deck: Option<(Deck, Layer)>,
@@ -700,12 +700,12 @@ impl Page {
         }
         match self.out.wave {
             Some((r, c)) => {
-                let r = px(r, k);
+                let (r, c) = (px(r, k), crate::ui::wave_colors(&cx.st.pal, c));
                 match &mut self.wave {
                     Some((at, col, w)) if *at == r => {
                         if *col != c {
                             *col = c;
-                            w.color(cx.gfx, c)?;
+                            w.color(c)?;
                         }
                     }
                     _ => {

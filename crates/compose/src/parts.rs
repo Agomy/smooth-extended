@@ -145,15 +145,24 @@ impl Frame {
 /// Bars that dance to the music.
 pub struct Wave {
     pub visual: ShapeVisual,
-    shapes: Vec<CompositionSpriteShape>,
+    /// All of them share it: bright in the middle, and fainter the farther a bar reaches.
+    core: CompositionColorGradientStop,
+    tips: [CompositionColorGradientStop; 2],
 }
-const BAR: [&str; 5] = ["p.four.X", "p.four.Y", "p.four.Z", "p.four.W", "p.last"];
+const BAR: [&str; 9] = ["p.low.X", "p.low.Y", "p.low.Z", "p.low.W", "p.high.X", "p.high.Y", "p.high.Z", "p.high.W", "p.last"];
+
+/// How far apart the bars are, and how wide one is, in whole pixels, or some would look thicker than others.
+fn fine(width: f32) -> (f32, f32) {
+    let step = (width / BAR.len() as f32).round().max(3.0);
+    (step, (step * 0.62).round())
+}
 
 /// What all waves follow, so that a sound moves them once and not once for each screen.
 fn dance(gfx: &Gfx) -> Result<&CompositionPropertySet> {
     if gfx.dance.get().is_none() {
         let p = gfx.compositor.CreatePropertySet()?;
-        p.InsertVector4(h!("four"), Default::default())?;
+        p.InsertVector4(h!("low"), Default::default())?;
+        p.InsertVector4(h!("high"), Default::default())?;
         p.InsertScalar(h!("last"), 0.0)?;
         let _ = gfx.dance.set(p);
     }
@@ -161,19 +170,29 @@ fn dance(gfx: &Gfx) -> Result<&CompositionPropertySet> {
 }
 
 impl Wave {
-    pub fn new(gfx: &Gfx, r: Rect, col: Color) -> Result<Wave> {
+    /// `core`: the colour in the middle, `tip`: far from it.
+    pub fn new(gfx: &Gfx, r: Rect, (core, tip): (Color, Color)) -> Result<Wave> {
         let c = &gfx.compositor;
         let visual = c.CreateShapeVisual()?;
         visual.SetSize(v2(r.w, r.h))?;
         visual.SetOffset(v3(r.x, r.y))?;
         let props = dance(gfx)?;
-        let step = r.w / BAR.len() as f32;
-        let w = (step * 0.62).round().max(2.0);
-        let mut shapes = vec![];
+        let (step, w) = fine(r.w);
+        let left = ((r.w - step * (BAR.len() - 1) as f32 - w) / 2.0).round();
+        let brush = c.CreateLinearGradientBrush()?;
+        brush.SetMappingMode(CompositionMappingMode::Absolute)?;
+        brush.SetStartPoint(v2(0.0, 0.0))?;
+        brush.SetEndPoint(v2(0.0, r.h))?;
+        let stop = |at, col| {
+            let s = c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(col))?;
+            brush.ColorStops()?.Append(&s)?;
+            Ok::<_, Error>(s)
+        };
+        let (above, core, below) = (stop(0.0, tip)?, stop(0.5, core)?, stop(1.0, tip)?);
         for (i, n) in BAR.iter().enumerate() {
             let geo = c.CreateRoundedRectangleGeometry()?;
             geo.SetCornerRadius(v2(w / 2.0, w / 2.0))?;
-            let x = (i as f32 * step + (step - w) / 2.0).round();
+            let x = left + i as f32 * step;
             let tall = format!("({w} + ({} - {w}) * {n})", r.h);
             for (name, e) in [(h!("Size"), format!("Vector2({w}, {tall})")), (h!("Offset"), format!("Vector2({x}, ({} - {tall}) / 2)", r.h))] {
                 let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
@@ -181,26 +200,26 @@ impl Wave {
                 geo.StartAnimation(name, &e)?;
             }
             let s = c.CreateSpriteShapeWithGeometry(&geo)?;
+            s.SetFillBrush(&brush)?;
             visual.Shapes()?.Append(&s)?;
-            shapes.push(s);
         }
-        let w = Wave { visual, shapes };
-        w.color(gfx, col)?;
-        Ok(w)
+        Ok(Wave { visual, core, tips: [above, below] })
     }
-    pub fn color(&self, gfx: &Gfx, col: Color) -> Result<()> {
-        let b = gfx.compositor.CreateColorBrushWithColor(ui_color(col))?;
-        self.shapes.iter().try_for_each(|s| s.SetFillBrush(&b))
+    pub fn color(&self, (core, tip): (Color, Color)) -> Result<()> {
+        self.core.SetColor(ui_color(core))?;
+        self.tips.iter().try_for_each(|s| s.SetColor(ui_color(tip)))
     }
     /// Loudness of each bar, 0–1; it is reached in `time`.
-    pub fn set(gfx: &Gfx, levels: &[f32; 5], time: Duration) -> Result<()> {
+    pub fn set(gfx: &Gfx, levels: &[f32; 9], time: Duration) -> Result<()> {
         let (c, props) = (&gfx.compositor, dance(gfx)?);
-        let [x, y, z, w, last] = levels.map(|v| v.clamp(0.0, 1.0));
+        let [a, b, d, e, f, g, i, j, last] = levels.map(|v| v.clamp(0.0, 1.0));
         let even = c.CreateLinearEasingFunction()?;
-        let four = c.CreateVector4KeyFrameAnimation()?;
-        four.InsertKeyFrameWithEasingFunction(1.0, windows_numerics::Vector4 { X: x, Y: y, Z: z, W: w }, &even)?;
-        four.SetDuration(span(time))?;
-        props.StartAnimation(h!("four"), &four)?;
+        for (name, [x, y, z, w]) in [(h!("low"), [a, b, d, e]), (h!("high"), [f, g, i, j])] {
+            let four = c.CreateVector4KeyFrameAnimation()?;
+            four.InsertKeyFrameWithEasingFunction(1.0, windows_numerics::Vector4 { X: x, Y: y, Z: z, W: w }, &even)?;
+            four.SetDuration(span(time))?;
+            props.StartAnimation(name, &four)?;
+        }
         let one = c.CreateScalarKeyFrameAnimation()?;
         one.InsertKeyFrameWithEasingFunction(1.0, last, &even)?;
         one.SetDuration(span(time))?;

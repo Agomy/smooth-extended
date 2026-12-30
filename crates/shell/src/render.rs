@@ -950,9 +950,11 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
             }
         }
         if let Some((r, c)) = out.wave {
-            for i in 0..5 {
-                let h = r.h * [0.45, 0.8, 1.0, 0.6, 0.3][i];
-                p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
+            let (core, tip) = wave_colors(&st.pal, c);
+            for (i, h) in [0.95, 0.8, 0.9, 0.6, 0.7, 0.45, 0.5, 0.3, 0.35].into_iter().enumerate() {
+                let (h, far) = (r.h * h, |v: f32| core.mix(tip, v));
+                let bar = rect(r.x + i as f32 * 3.0, r.cy() - h / 2.0, 1.9, h);
+                p.fill_gradient(bar, 0.95, &[(0.0, far(h / r.h)), (0.5, core), (1.0, far(h / r.h))], false);
             }
         }
         if let Some(d) = out.deck {

@@ -9,6 +9,8 @@ those who use Smooth: what they will notice, in plain words.
 
 - What an app counts, such as unread messages, now glows around its icon in the colour of the app, with nothing on the icon itself: one notch for
   each, and from six on a whole line. Point at the icon for the number.
+- The bars that move with the music are finer: nine slim ones in place of five, each for its own part of the sound, bright in the middle and fading
+  towards the tips.
 - Small pictures that programs put on their icons are a little smaller and set off from the icon.
 
 ## 0.7.1+3

@@ -984,7 +984,7 @@ impl App {
                 audio::stop_listening();
                 self.st.levels = [0.0; os::audio::BANDS];
                 let time = if self.motion.reduced { Duration::from_millis(1) } else { Duration::from_millis(250) };
-                let _ = smooth_compose::parts::Wave::set(&self.gfx, &[0.0; 5], time);
+                let _ = smooth_compose::parts::Wave::set(&self.gfx, &[0.0; os::audio::BANDS], time);
             }
         }
     }
@@ -4118,7 +4118,7 @@ mod tests {
     }
     #[test]
     fn stale_levels_after_pause_are_ignored() {
-        let live = [0.7, 0.5, 0.9, 0.4, 0.6];
+        let live = [0.7, 0.5, 0.9, 0.4, 0.6, 0.3, 0.5, 0.2, 0.1];
         assert_eq!(active_levels(true, true, live), Some(live));
         assert_eq!(active_levels(false, false, live), None);
         assert_eq!(active_levels(true, false, live), None);
