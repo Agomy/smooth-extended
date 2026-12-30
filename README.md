@@ -213,6 +213,10 @@ If a message shows twice, as a banner of Windows and in the pill, choose one of 
 switch on *Hide the banners of Windows*. To keep the banners, set *Show new ones* to *Off*. If you turn off the banners of an app in Windows itself,
 leave its notifications in the notification center on: Smooth reads them there.
 
+A small arrow at a message means that it has buttons. Point at it in the pill, or select the arrow in the home panel, to press them or to write a reply.
+Smooth only shows buttons it can press: some apps listen to nothing but the banner of Windows. A reminder you put off comes back while Smooth is running,
+or at its next start.
+
 A right click on a message, in the pill or in the home panel, keeps its app quiet from then on. If it only said that a window or an icon flashes, that
 alone can be ignored. *Settings → Notifications* lists both.
 

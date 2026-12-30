@@ -46,6 +46,8 @@ pub enum Event {
     Denied,
     /// Everything there is, and which of it is new.
     All(Vec<Note>, Vec<u32>),
+    /// What they can be answered with, always ahead of those.
+    Answers(std::collections::HashMap<u32, smooth_core::answers::Answers>),
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Cmd {
@@ -201,6 +203,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         // The ones the user removed or cleared, kept out until Windows stops listing them.
         let mut gone: HashSet<u32> = HashSet::new();
         let mut looks = Looks::default();
+        let mut heard = Default::default();
         loop {
             // The change event only works for packaged apps, so see whether something was written. Now and then look
             // anyway: some run out.
@@ -278,6 +281,9 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             // Even if there is nothing, now that it may be read.
             if std::mem::take(&mut denied) || now != last {
                 last = now.clone();
+                if let Some(a) = crate::answer::all(&mut heard) {
+                    post(Event::Answers(a));
+                }
                 post(Event::All(now, new));
             }
         }

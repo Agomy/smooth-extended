@@ -59,6 +59,8 @@ pub enum What {
     Tip(String),
     /// A notification on a card in a corner of the screen.
     Note,
+    /// The card with the buttons of a notification.
+    Answer(u32),
     Settings(Page),
     Welcome(u8),
 }
@@ -188,6 +190,8 @@ pub enum Field {
     Clips,
     /// The search in the settings.
     Find,
+    /// The answer to a notification.
+    Reply,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -329,6 +333,7 @@ pub enum Act {
     /// Show a thread of T3 Code.
     Agent(String),
     NoteDismiss(u32),
+    Answer(crate::answers::Do),
     NotesDismiss(Vec<u32>),
     /// Show all notifications of a sender, or only the newest again.
     Unfold(String),
@@ -746,6 +751,8 @@ pub struct State {
     pub notes_denied: bool,
     /// The sender whose notifications are all listed.
     pub unfolded: Option<String>,
+    /// How they can be answered.
+    pub book: crate::answers::Book,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -961,6 +968,7 @@ impl State {
             notes: vec![],
             notes_denied: false,
             unfolded: None,
+            book: Default::default(),
             toast: None,
             code: None,
             shot: None,

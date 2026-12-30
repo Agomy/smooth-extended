@@ -72,7 +72,7 @@ fn value<'a>(words: &str, values: &'a [(String, String)]) -> Option<&'a str> {
     values.iter().find(|(k, _)| k == name).map(|(_, v)| v.trim())
 }
 /// A `>` inside of quotes does not end a tag.
-fn end_of_tag(s: &str) -> Option<usize> {
+pub(crate) fn end_of_tag(s: &str) -> Option<usize> {
     let mut quote = None;
     s.char_indices().find_map(|(i, c)| {
         match (quote, c) {
@@ -164,7 +164,7 @@ pub fn session(aumid: &str, group: &str) -> Option<String> {
 }
 /// `ms-settings:…` or `https://…`, but no file and nothing that starts a program by its path. A notification has no reason
 /// either to look through folders of another computer, or to start a troubleshooter that runs what it is told.
-fn is_link(s: &str) -> bool {
+pub(crate) fn is_link(s: &str) -> bool {
     let Some((scheme, _)) = s.split_once(':') else { return false };
     // One letter is a drive.
     let named = scheme.len() > 1 && scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
@@ -204,7 +204,7 @@ pub fn badge(xml: &str) -> Option<String> {
     }
 }
 
-fn attr(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attr(tag: &str, name: &str) -> Option<String> {
     let mut at = 0;
     loop {
         let i = at + tag[at..].find(name)?;

@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+5
+
+### Added
+
+- Notifications have their buttons. Point at one in the pill and a card opens above it, with the whole text and what its app offers, such as "Mark
+  as read". A reply is written right there: Enter sends it, Esc goes back. Smooth takes the keyboard only once you click on the field.
+- In the list of the home panel the arrow at a notification shows the same buttons.
+- With the banners of Windows hidden, reminders wait in the pill until you have done something about them, and "Remind me later" brings them back.
+  Calls and alarms still come as a banner of Windows, and so do reminders during a game, in quiet times and with a button Smooth cannot press.
+
 ## 0.7.1+4
 
 ### Added

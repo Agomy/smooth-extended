@@ -1546,6 +1546,11 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 f.add(w, |ui, r| ui.button(r.center(w, 28.0), None, &label, Kind::Normal, act).label = name.into());
                 f.gap(6.0);
             }
+            if st.book.has(n.id) {
+                f.add(28.0, |ui, r| {
+                    ui.icon_button(r.center(28.0, 28.0), g::UP, tr("Show the buttons"), Act::Answer(crate::answers::Do::Card(n.id))).tip = None;
+                });
+            }
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });

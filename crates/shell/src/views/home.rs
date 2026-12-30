@@ -97,7 +97,10 @@ fn parts(st: &State, ctx: Ctx) -> Parts {
 /// How tall the list has to be for all that waits there. The same for every tab, so that they stay where they are when
 /// another one is chosen. What was copied is always a lot, and has a window of its own.
 fn needs(st: &State) -> f32 {
-    tabs(st).into_iter().map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if t == Tab::Todo { 42.0 } else { 34.0 } }).fold(0.0, f32::max)
+    tabs(st)
+        .into_iter()
+        .map(|t| if t == Tab::Stash { 0.0 } else { rows(st, t) as f32 * row_height(t) + if t == Tab::Todo { 42.0 } else { 34.0 } + if t == Tab::Notes { super::answers::extra(st) } else { 0.0 } })
+        .fold(0.0, f32::max)
 }
 /// Whether the whole month leaves no room for the lists.
 pub fn crowded_out(st: &State, ctx: Ctx) -> bool {
@@ -204,7 +207,11 @@ pub fn draw(ui: &mut Ui) {
                 Tab::Lyrics => no_words(ui, list),
             }
         } else {
-            let extra = if on == Tab::Stash { 34.0 } else { 0.0 };
+            let extra = match on {
+                Tab::Stash => 34.0,
+                Tab::Notes => super::answers::extra(st),
+                _ => 0.0,
+            };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
@@ -581,12 +588,22 @@ pub fn body(ui: &mut Ui) {
             let rows = st.note_rows();
             if let Some(first) = rows.iter().position(|r| r.open) {
                 let n = rows.iter().filter(|r| r.open).count();
-                ui.plate(rect(a.x, a.y + first as f32 * h + 1.0, a.w, n as f32 * h - 2.0), 12.0, c.card);
+                // With the buttons of one of them.
+                let more = if rows.iter().any(|r| r.open && st.book.on(st.notes[r.i].id).is_some()) { super::answers::extra(st) } else { 0.0 };
+                ui.plate(rect(a.x, a.y + first as f32 * h + 1.0, a.w, n as f32 * h + more - 2.0), 12.0, c.card);
             }
             for row in rows {
                 let n = &st.notes[row.i];
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+                let on = st.book.on(n.id);
+                if let Some(on) = on {
+                    let more = a.cut_top(super::answers::extra(st));
+                    if !row.open {
+                        ui.plate(rect(hit.x, hit.y, hit.w, hit.h + more.h), 12.0, c.card);
+                    }
+                    super::answers::strip(ui, rect(more.x + 52.0, more.y, more.w - 64.0, more.h - 16.0), on);
+                }
                 ui.spot(hit, &pair(n.whole_sender(), format!("{}. {}", n.title, n.body)), 12.0, Act::NoteOpen(n.id)).alt = super::note::about(st, n, false).unwrap_or(Act::None);
                 r.cut_left(8.0);
                 ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
@@ -609,6 +626,13 @@ pub fn body(ui: &mut Ui) {
                     ui.p.icon(if row.open { g::UP } else { g::DOWN }, rect(b.right() - 24.0, b.y, 20.0, b.h), 10.0, c.dim);
                     ui.right(&format!("+{}", row.behind.len()), rect(b.x, b.y, b.w - 26.0, b.h), 11.5, 600, c.dim);
                     ui.spot(b, label, 12.0, Act::Unfold(from)).detail = n.app.clone();
+                }
+                if st.book.has(n.id) {
+                    let b = words.cut_right(34.0);
+                    let b = rect(b.x + 4.0, b.y + 3.0, 26.0, 24.0);
+                    ui.plate(b, 12.0, c.card);
+                    ui.p.icon(if on.is_some() { g::UP } else { g::DOWN }, b, 10.0, c.dim);
+                    ui.spot(b, tr("Show the buttons"), 12.0, Act::Answer(crate::answers::Do::Unfold(n.id))).role = Role::Toggle(on.is_some());
                 }
                 ui.p.text(&body, words, smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }

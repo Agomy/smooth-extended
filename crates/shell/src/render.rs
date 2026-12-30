@@ -611,6 +611,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
             What::Note
         }
+        "answer" | "answer-reply" | "answer-late" | "answer-failed" | "notes-answer" | "pill-answer" => {
+            answers(st, name);
+            match name {
+                "notes-answer" => What::Home,
+                "pill-answer" => What::Island(Island::Pill),
+                "answer-late" => What::Answer(2),
+                _ => What::Answer(1),
+            }
+        }
         "tip" => What::Tip("Visual Studio Code".into()),
         "tip-status" => What::Tip(views::bar::status(st).join(" · ")),
         "welcome0" => What::Welcome(0),
@@ -730,6 +739,28 @@ fn many(st: &mut State) {
         Plan { balance: Money::new(12.4, "USD"), ..plan("OpenRouter", "OpenRouter", vec![]) },
     ];
     st.cfg.ai.accounts = st.accounts.iter().map(|p| (p.id.clone(), Showing::Bar)).collect();
+}
+/// Notifications with buttons.
+fn answers(st: &mut State, name: &str) {
+    use crate::answers::{Answering, Stage};
+    let chat = r#"<toast><input id="w" type="text" placeHolderContent="Your reply"/><action content="Reply" arguments="r" hint-inputId="w"/><action content="Mark as read" arguments="d"/></toast>"#;
+    let late = r#"<toast scenario="reminder"><input id="t" type="selection" defaultInput="5"><selection id="5" content="5 min"/><selection id="15" content="15 min"/><selection id="60" content="1 h"/></input>
+        <action activationType="system" arguments="snooze" hint-inputId="t" content=""/><action activationType="system" arguments="dismiss" content=""/></toast>"#;
+    st.book.known = [(1, chat), (2, late)].into_iter().filter_map(|(id, xml)| Some((id, smooth_core::answers::read(xml, true)?))).collect();
+    let at = (name == "answer-late") as usize;
+    let note = st.notes[at].clone();
+    let answers = st.book.known[&note.id].clone();
+    if name == "pill-answer" {
+        st.toast = Some(Toast { note, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+        return;
+    }
+    let stage = if name == "answer-failed" { Stage::Failed } else { Stage::Open };
+    st.book.on = Some(Answering { note, picks: answers.picks(), list: (at == 1).then_some(0), answers, stage });
+    if matches!(name, "answer-reply" | "answer-failed") {
+        st.field = Some(Field::Reply);
+        st.drafts.insert(Field::Reply, TextBox::new("Sure, see you at eight"));
+    }
+    st.tab = Tab::Notes;
 }
 /// Nothing is going on.
 fn quiet(st: &mut State) {

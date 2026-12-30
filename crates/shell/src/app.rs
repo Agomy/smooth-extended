@@ -154,6 +154,8 @@ pub enum Tick {
     Update,
     /// What an update has left behind can go.
     Clean,
+    /// A reminder that was put off is due.
+    Late,
     Save,
     Restyle,
     /// The dashboard has to be laid out anew.
@@ -318,7 +320,7 @@ pub struct App {
     /// What to show if no other song follows.
     next_track: Option<media::Track>,
     pub unsaved: Unsaved,
-    writer: store::Writer,
+    pub writer: store::Writer,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
@@ -628,6 +630,7 @@ impl App {
             a.after(Tick::Save, 1000);
         }
         crate::clips::sweep(&a.st.stash);
+        a.answers_begin();
         if a.st.seen.begin(util::now()) {
             a.keep_seen();
         }
@@ -1081,9 +1084,11 @@ impl App {
                 if let (Some(t), Some((_, Slot::Note, _))) = (&mut self.st.toast, self.hover) {
                     t.until = t.until.max(now + Duration::from_secs(1));
                 }
+                self.hold_answer(now);
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
+                self.wait_on();
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
                     if self.soft && self.panel() == Some(&What::Code) {
@@ -1253,6 +1258,7 @@ impl App {
             }
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
+            Tick::Late => self.say_late(),
             Tick::Save => self.save(),
             Tick::Reread => self.reread(),
             Tick::Restyle => self.restyle(),
@@ -1910,6 +1916,7 @@ impl App {
                 self.unanswered = None;
                 self.show(&id);
             }
+            Msg::Answered(id, ok) => self.answered(id, ok),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {
@@ -3206,6 +3213,7 @@ impl App {
         }
         match e {
             notify::Event::Denied => self.st.notes_denied = true,
+            notify::Event::Answers(a) => return self.answers_known(a),
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
                 self.st.notes = v;
@@ -3217,7 +3225,7 @@ impl App {
                     self.banner.told(Instant::now());
                 }
                 // Even from an app that is muted. The banner may be a moment behind.
-                if self.st.notes.iter().any(|n| n.asks && new.contains(&n.id)) && !wins::let_banner() {
+                if self.st.notes.iter().any(|n| n.asks && new.contains(&n.id) && !self.reminds(n)) && !wins::let_banner() {
                     self.banner.asked(Instant::now());
                 }
                 // Pictures of people go when their messages do.
@@ -3225,7 +3233,11 @@ impl App {
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.mutes(n)).cloned().collect();
                 for n in fresh.into_iter().rev() {
+                    let stays = self.reminds(&n).then(|| n.clone());
                     self.toast(n);
+                    if let Some(n) = stays {
+                        self.stay(n);
+                    }
                 }
             }
         }
@@ -3350,7 +3362,7 @@ impl App {
         all.next().filter(|_| all.next().is_none()).cloned()
     }
     /// The screen that tells about what has just come; none if all of them do.
-    fn teller(&self) -> Option<isize> {
+    pub fn teller(&self) -> Option<isize> {
         let on = match self.st.cfg.alerts.screen {
             TellOn::All => return None,
             TellOn::Main => self.st.main,

@@ -576,6 +576,8 @@ impl App {
             Some((Act::App(id), _)) => hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
             _ => None,
         };
+        // The card with the buttons of what the pill says.
+        let card = hit.zip(spot.as_ref()).and_then(|(h, s)| self.answer_at(h.1, &s.0));
         // The pictures of its windows are what one points at an app for.
         let rest = if calling { 1000 } else { [450, 250][windows.is_some() as usize] };
         if let (Some((win, slot, _)), Some((act, _))) = (hit, &spot) {
@@ -592,13 +594,14 @@ impl App {
                     self.cancel(Tick::Unhover);
                     self.after(Tick::Tip, 60);
                 }
+                (_, Some(What::Answer(b))) if card == Some(*b) => self.cancel(Tick::Unhover),
                 _ if over_it => self.cancel(Tick::Unhover),
                 _ => self.after(Tick::Unhover, 260),
             }
             if windows.is_none() && spot.as_ref().is_some_and(|s| s.1.is_some()) {
                 self.after(Tick::Tip, rest);
             }
-        } else if self.shown.panel.is_none() && matches!(spot, Some((Act::Open(What::Shot), _))) {
+        } else if self.shown.panel.is_none() && (card.is_some() || matches!(spot, Some((Act::Open(What::Shot), _)))) {
             // Long enough for a pointer that only passes by.
             self.after(Tick::Tip, 140);
         } else if windows.is_some() && self.shown.panel.is_none() || windows.is_none() && spot.is_some_and(|s| s.1.is_some()) {
@@ -661,6 +664,9 @@ impl App {
                 }
                 return;
             }
+        }
+        if let Some(id) = self.answer_at(slot, &s.act).filter(|_| matches!(slot, Slot::Bar(_))) {
+            return self.show_answer(id, mon, r);
         }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
@@ -1538,6 +1544,8 @@ impl App {
                         self.dirty |= topic::EDIT;
                         self.edited(f);
                     }
+                    // Back to the buttons. What was written stays.
+                    Some(Field::Reply) => self.set_field(None),
                     Some(Field::WifiPassword) => {
                         self.set_field(None);
                         self.forget_password();

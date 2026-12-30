@@ -77,6 +77,9 @@ pub fn draw(ui: &mut Ui) {
         ui.button(rect(a.w - w - 14.0, a.h - 42.0, w, 28.0), None, &label, Kind::Normal, act).label = name.into();
     }
     ui.icon_button(rect(a.w - 38.0, 8.0, 28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    if st.book.has(n.id) {
+        ui.icon_button(rect(a.w - 68.0, 8.0, 28.0, 28.0), g::UP, tr("Show the buttons"), Act::Answer(crate::answers::Do::Card(n.id)));
+    }
     if let To::File(p) = &t.to {
         ui.icon_button(rect(a.w - 68.0, 8.0, 28.0, 28.0), g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()));
     }
