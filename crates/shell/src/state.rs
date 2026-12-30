@@ -1522,14 +1522,20 @@ impl State {
         }
     }
     /// What an app wears on its icon: the picture of its first window that has one, or else its number.
-    pub fn badge(&self, t: &Task) -> Option<Badge> {
+    pub fn badge(&self, t: &Task, edge: smooth_core::config::Edge) -> Option<Badge> {
         if !self.cfg.bar.badges {
             return None;
         }
         let number = |id: &str| self.numbers.get(&id.to_lowercase()).cloned();
         let of_window = || self.wins.iter().filter(|w| t.windows.contains(&w.hwnd)).find_map(|w| number(&w.aumid));
         let picture = t.windows.iter().find_map(|w| self.badges.get(w)).cloned();
-        picture.map(Badge::Picture).or_else(|| number(&t.id).or_else(of_window).map(Badge::Number))
+        if let Some(p) = picture {
+            return Some(Badge::Picture(p, self.pal.tint.0.alpha(0.9)));
+        }
+        let count = number(&t.id).or_else(of_window)?;
+        let light = if self.pal.edge.is_some() { self.pal.accent } else { self.app_color(&t.id) };
+        let core = if self.pal.dark && self.pal.edge.is_none() { light.mix(Color::WHITE, 0.35) } else { light };
+        Some(Badge::Notches { count, light, core, edge })
     }
     /// How far an app is with something; of several windows the one that will take longest.
     pub fn progress(&self, t: &Task) -> Option<os::tray::Progress> {
@@ -1969,13 +1975,14 @@ pub mod tests {
         let task = |id: &str, windows: &[isize]| Task { id: id.into(), windows: windows.to_vec(), pinned: true };
         let b = Bitmap::new(1, 1, vec![255; 4]);
         st.badges.insert(11, b.clone());
-        assert!(st.badge(&task("a", &[10, 11])) == Some(Badge::Picture(b)));
-        assert!(st.badge(&task("a", &[10])).is_none() && st.badge(&task("a", &[])).is_none());
+        let badge = |st: &State, id: &str, windows: &[isize]| st.badge(&task(id, windows), smooth_core::config::Edge::Bottom);
+        assert!(matches!(badge(&st, "a", &[10, 11]), Some(Badge::Picture(x, _)) if Rc::ptr_eq(&x, &b)));
+        assert!(badge(&st, "a", &[10]).is_none() && badge(&st, "a", &[]).is_none());
         // An app from the Store has a number instead, also without a window.
         st.numbers.insert("shop.chat_x!app".into(), "3".into());
-        assert!(st.badge(&task("Shop.Chat_x!App", &[])) == Some(Badge::Number("3".into())));
+        assert!(matches!(badge(&st, "Shop.Chat_x!App", &[]), Some(Badge::Notches { count, .. }) if count == "3"));
         st.cfg.bar.badges = false;
-        assert!(st.badge(&task("Shop.Chat_x!App", &[])).is_none() && st.badge(&task("a", &[11])).is_none(), "switched off");
+        assert!(badge(&st, "Shop.Chat_x!App", &[]).is_none() && badge(&st, "a", &[11]).is_none(), "switched off");
     }
     #[test]
     fn an_app_shows_the_work_that_will_take_longest() {

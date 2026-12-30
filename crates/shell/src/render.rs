@@ -106,6 +106,10 @@ pub fn run(args: &[String]) -> Result<()> {
             };
             return layers(&gfx, staged, icons, &dir, &names, (scale, screen));
         }
+        for (app, file) in args.iter().filter_map(|a| a.strip_prefix("icon:")?.split_once('=')) {
+            let i = os::image::load(file, 256).ok().map(|p| Bitmap::new(p.w, p.h, p.bgra));
+            st.icons.borrow_mut().insert(app.into(), i);
+        }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
             std::process::exit(2);
@@ -210,6 +214,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 let windows = st.tasks[i].windows.clone();
                 st.wins.iter_mut().filter(|w| windows.contains(&w.hwnd)).for_each(|w| w.exe = exe.into());
             }
+            return Some(vec![]);
+        }
+        // What apps count: one, some, as many as can be told apart, many, something, and what a program painted itself.
+        "badges" => {
+            st.cfg.bar.order = vec![Island::Apps];
+            let all = [("Mail", "1"), ("Photos", "3"), ("Music", "5"), ("Radio", "12"), ("Maps", ""), ("Books", "2")];
+            let own = st.badges.values().next().cloned();
+            st.tasks = all.iter().enumerate().map(|(i, a)| Task { id: a.0.into(), windows: if i % 2 == 1 { vec![900 + i as isize] } else { vec![] }, pinned: true }).collect();
+            st.numbers = all.iter().map(|a| (a.0.to_lowercase(), a.1.to_string())).collect();
+            st.badges = own.map(|b| (905, b)).into_iter().collect();
+            st.active = 903;
             return Some(vec![]);
         }
         // Apps that only exist here: none makes sound, two do, or one of these is muted.
@@ -931,7 +946,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
         for s in out.sprites.iter().rev() {
             draw_sprite(p, &st.pal, &s.draw, s.r);
             if let Some(b) = &s.badge {
-                b.draw(p, b.place(s.r));
+                b.draw(p, s.r, b.place(s.r));
             }
         }
         if let Some((r, c)) = out.wave {

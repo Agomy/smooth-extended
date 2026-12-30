@@ -160,44 +160,98 @@ pub struct Sprite {
 /// What an app wants to say on its icon.
 #[derive(Clone)]
 pub enum Badge {
-    /// Painted by the program.
-    Picture(Rc<Bitmap>),
-    /// To be painted by us; empty for a plain dot.
-    Number(String),
+    /// Painted by the program. It may say more than a number, so it is shown as it is, set off by a rim in the colour of the glass.
+    Picture(Rc<Bitmap>, Color),
+    /// What it counts, or empty if it only wants to be noticed: notches of light around the icon.
+    Notches { count: String, light: Color, core: Color, edge: Edge },
 }
 impl PartialEq for Badge {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
-            (Badge::Picture(a), Badge::Picture(b)) => Rc::ptr_eq(a, b),
-            (Badge::Number(a), Badge::Number(b)) => a == b,
+            (Badge::Picture(a, x), Badge::Picture(b, y)) => Rc::ptr_eq(a, b) && x == y,
+            (Badge::Notches { count: a, light: b, core: c, edge: d }, Badge::Notches { count: w, light: x, core: y, edge: z }) => (a, b, c, d) == (w, x, y, z),
             _ => false,
         }
     }
 }
+/// The light of the notches reaches this far.
+const REACH: f32 = 6.5;
+/// The rim around a picture.
+const RIM: f32 = 1.6;
 impl Badge {
-    /// Where it goes on an icon: over the upper right corner and a little beyond, large enough to read a number, small
-    /// enough to leave the icon recognisable.
+    /// Where it goes on an icon: a picture on the upper right corner, the notches all around.
     pub fn place(&self, icon: Rect) -> Rect {
-        let n = (icon.w * 0.62).round();
-        let (w, h) = match self {
-            Badge::Number(t) if t.is_empty() => (n * 0.65, n * 0.65),
-            Badge::Number(t) => (n * [1.0, 1.0, 1.25, 1.6][t.len().min(3)], n),
-            Badge::Picture(_) => (n, n),
-        };
-        rect((icon.right() + icon.w * 0.2 - w).round(), (icon.y - icon.w * 0.16).round(), w.round(), h.round())
-    }
-    pub fn draw(&self, p: &Painter, r: Rect) {
         match self {
-            Badge::Picture(b) => p.image_fit(b, r, 1.0),
-            Badge::Number(t) => {
-                p.fill(r, r.h / 2.0, BADGE);
-                p.text(t, r, Ui::style(r.h * 0.68, 700, Color::WHITE, Align::Center));
+            Badge::Picture(..) => {
+                let n = (icon.w * 0.54).round() + 2.0 * RIM;
+                rect((icon.right() + icon.w * 0.12 - n).round(), (icon.y - icon.w * 0.12).round(), n, n)
+            }
+            Badge::Notches { .. } => {
+                let n = apart(icon.w) + REACH + 1.0;
+                icon.inset(-n, -n)
+            }
+        }
+    }
+    /// `r`: what `place` said for the icon.
+    pub fn draw(&self, p: &Painter, icon: Rect, r: Rect) {
+        match self {
+            Badge::Picture(b, rim) => {
+                p.fill(r, r.h / 2.0, *rim);
+                p.image_fit(b, r.inset(RIM, RIM), 1.0);
+            }
+            Badge::Notches { count, light, core, edge } => {
+                let all = notches(count, icon, *edge);
+                // From the outside in, each a little brighter than the one before.
+                let (mut had, steps) = (0.0, 13);
+                for i in (1..=steps).rev() {
+                    let d = REACH * i as f32 / steps as f32;
+                    let want = 0.6 * (1.0 - d / REACH).powf(1.7);
+                    if want > had {
+                        p.lines(&all, 2.0 * (d + 0.9), light.alpha(light.a * (want - had) / (1.0 - had)));
+                        had = want;
+                    }
+                }
+                p.lines(&all, 1.9, *core);
             }
         }
     }
 }
-/// The red that programs use for theirs, dark enough for white letters.
-const BADGE: Color = smooth_core::color::rgb(0xd92d3a);
+/// How far from an icon its notches are: in the middle between it and the rim of the bar, but not lost there.
+fn apart(icon: f32) -> f32 {
+    ((19.0 - icon / 2.0) / 2.0).clamp(2.0, 3.2)
+}
+/// Up to five can be told apart, more are one line. They lie around the half of the icon that is away from the edge of the
+/// screen, for the mark of the app is on the other side.
+fn notches(count: &str, icon: Rect, edge: Edge) -> Vec<Vec<(f32, f32)>> {
+    let k = icon.w / 26.0;
+    let half = icon.w / 2.0 + apart(icon.w);
+    let (q, low) = (6.5 * k, 3.0 * k);
+    // Along the upper half from the left to the right, with nothing where the icon is.
+    let (straight, bend) = (half - q, q * std::f32::consts::FRAC_PI_2);
+    let whole = 2.0 * (low + straight + bend + straight);
+    let at = |s: f32| {
+        let (side, s) = if s < whole / 2.0 { (-1.0, whole / 2.0 - s) } else { (1.0, s - whole / 2.0) };
+        let (x, y) = if s < straight {
+            (s, -half)
+        } else if s < straight + bend {
+            let (sin, cos) = ((s - straight) / q).sin_cos();
+            (straight + q * sin, -half + q - q * cos)
+        } else {
+            (half, -half + q + s - straight - bend)
+        };
+        let (x, y) = match edge {
+            Edge::Bottom => (side * x, y),
+            Edge::Top => (side * x, -y),
+            Edge::Left => (-y, side * x),
+            Edge::Right => (y, side * x),
+        };
+        (icon.cx() + x, icon.cy() + y)
+    };
+    let n = if count.is_empty() { 1 } else { count.parse().unwrap_or(usize::MAX).max(1) };
+    let (n, long, gap) = if n > 5 { (1, whole * 0.86, 0.0) } else { (n, 5.6 * k, 4.2 * k) };
+    let from = (whole - n as f32 * long - (n - 1) as f32 * gap) / 2.0;
+    (0..n).map(|i| from + i as f32 * (long + gap)).map(|a| (0..=(long * 2.0).ceil() as usize).map(|i| at((a + i as f32 / 2.0).min(a + long))).collect()).collect()
+}
 
 #[derive(Clone)]
 pub enum Drawn {
@@ -721,6 +775,22 @@ pub mod tests {
         Ctx { apps: 0, monitor: 0, w: 1920.0, h }
     }
 
+    #[test]
+    fn notches_count_to_five_and_lie_on_the_side_away_from_the_mark() {
+        for size in [16.0, 26.0, 32.0] {
+            let icon = rect(100.0, 50.0, size, size);
+            for edge in Edge::ALL.iter().copied() {
+                let of = |count| notches(count, icon, edge);
+                assert_eq!(["", "1", "3", "5", "6", "99+"].map(|c| of(c).len()), [1, 1, 3, 5, 1, 1]);
+                let all: Vec<_> = of("99+").into_iter().chain(of("5")).flatten().collect();
+                let near = icon.inset(0.5, 0.5);
+                assert!(all.iter().all(|p| p.0 <= near.x || p.0 >= near.right() || p.1 <= near.y || p.1 >= near.bottom()), "the icon stays free");
+                let (x, y) = edge.inward(1.0);
+                let far = all.iter().map(|p| (p.0 - icon.cx()) * x + (p.1 - icon.cy()) * y).fold(f32::MAX, f32::min);
+                assert!(far > -size / 4.0, "{edge:?}: nothing by the mark");
+            }
+        }
+    }
     #[test]
     fn the_plus_adds_what_was_typed() {
         let easel = Easel::new();

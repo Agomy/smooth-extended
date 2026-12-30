@@ -1181,13 +1181,17 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = menu;
             let progress = st.progress(t);
             let far = progress.map(|p| smooth_core::i18n::percent(p.percent));
-            s.tip = st.cfg.bar.labels.then(|| far.as_ref().map_or(name.clone(), |p| format!("{name} · {p}")));
+            let badge = st.badge(t, edge);
+            let count = match &badge {
+                Some(Badge::Notches { count, .. }) if !count.is_empty() => Some(count),
+                _ => None,
+            };
+            s.tip = st.cfg.bar.labels.then(|| far.as_ref().or(count).map_or(name.clone(), |p| format!("{name} · {p}")));
             s.drag = Some(key.clone());
             s.pic = s.drag.clone();
-            let badge = st.badge(t);
-            s.detail = match (far, &badge) {
+            s.detail = match (far, count) {
                 (Some(p), _) => p,
-                (_, Some(Badge::Number(n))) => n.clone(),
+                (_, Some(n)) => n.clone(),
                 _ if alert => tr("Wants your attention").into(),
                 _ => String::new(),
             };

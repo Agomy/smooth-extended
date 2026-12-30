@@ -232,11 +232,16 @@ fn more_apps(ui: &mut Ui) {
         for t in row {
             let r = line.cut_left(84.0).inset(2.0, 2.0);
             let AppButton { name, act, menu, .. } = button(st, t);
-            ui.spot(r, &name, 14.0, act).alt = menu;
+            let badge = st.badge(t, smooth_core::config::Edge::Bottom);
+            let s = ui.spot(r, &name, 14.0, act);
+            s.alt = menu;
+            if let Some(Badge::Notches { count, .. }) = badge.as_ref().filter(|_| st.cfg.bar.labels) {
+                s.tip = (!count.is_empty()).then(|| format!("{name} · {count}"));
+            }
             let icon = rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0);
             ui.picture(&IconRef::App(t.id.clone()), icon);
-            if let Some(b) = st.badge(t) {
-                b.draw(ui.p, b.place(icon));
+            if let Some(b) = badge {
+                b.draw(ui.p, icon, b.place(icon));
             }
             ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
             if !t.windows.is_empty() {

@@ -416,12 +416,14 @@ impl Live {
         if new {
             let v = cx.gfx.layer()?;
             l.visual.Children()?.InsertAtTop(&v.visual)?;
+            fade(&v.visual, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
             self.badge = Some(v);
         }
         let Some(v) = &self.badge else { return Ok(()) };
         if new || self.sprite.badge != s.badge || self.sprite.r.w != s.r.w || v.stale() {
             let (k, at) = (cx.scale, b.place(s.r));
-            v.paint(at.w, at.h, k * 2.0, |p| b.draw(p, p.area()))?;
+            let icon = rect(s.r.x - at.x, s.r.y - at.y, s.r.w, s.r.h);
+            v.paint(at.w, at.h, k * 2.0, |p| b.draw(p, icon, p.area()))?;
             v.stretch()?;
             v.visual.SetSize(Vector2 { X: at.w * k, Y: at.h * k })?;
             v.visual.SetOffset(Vector3 { X: ((at.x - s.r.x) * k).round(), Y: ((at.y - s.r.y) * k).round(), Z: 0.0 })?;

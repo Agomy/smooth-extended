@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+4
+
+### Changed
+
+- What an app counts, such as unread messages, now glows around its icon in the colour of the app, with nothing on the icon itself: one notch for
+  each, and from six on a whole line. Point at the icon for the number.
+- Small pictures that programs put on their icons are a little smaller and set off from the icon.
+
 ## 0.7.1+3
 
 ### Changed
