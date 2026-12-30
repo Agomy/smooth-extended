@@ -1,7 +1,18 @@
 # Changing Smooth
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
-Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
+
+## This is a fork
+
+It adds to [the original](https://github.com/fursonek/smooth), where most of the code comes from. So first find out whose a bug is: try it with
+[the original's latest release](https://github.com/fursonek/smooth/releases/latest).
+
+- It happens there too: report it to [the original](https://github.com/fursonek/smooth/issues). The fix then reaches everybody, and us with its next version.
+- It only happens here, or is about something the [README](README.md) lists as added: [report it here](https://github.com/Agomy/smooth-extended/issues).
+  Please do not take it to the original or its Discord; they did not build it.
+
+The same goes for changes. One that would help every user of Smooth is best offered to the original. Changes for this fork go to the branch `anpassungen`,
+and [docs/FORK.md](docs/FORK.md) says how to build them so that the next version of the original still fits: new things in files of their own.
 
 ## Building
 
@@ -69,14 +80,15 @@ was merged.
 1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+3. Commit, then `git tag vx.y.z` and `git push origin anpassungen vx.y.z`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds, publishes and tells the Discord server. Every copy of Smooth offers the new version within six hours,
+[The workflow](.github/workflows/release.yml) compares the three, tests, builds and publishes. Every copy of this fork offers the new version within six hours,
 so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Smooth ended by itself,
+Say which version of Smooth and which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`.
+If Smooth ended by itself,
 add `%LOCALAPPDATA%\Smooth\crash.txt`.
 
 ## Licence
