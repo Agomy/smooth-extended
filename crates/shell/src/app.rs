@@ -883,7 +883,8 @@ impl App {
             _ => None,
         };
         let record = self.records();
-        if !record && self.dash.is_none() && !self.st.past.is_empty() {
+        // Not only because the screens are off for a while: that is a gap, and what was before stays.
+        if !self.st.cfg.dashboard.record && self.dash.is_none() && !self.st.past.is_empty() {
             self.st.past = Default::default();
         }
         if let Some(ms) = measure_every(self.shows(Island::meter) || record, self.dash_seen() || widget.is_some_and(Island::meter), self.game, self.looks) {

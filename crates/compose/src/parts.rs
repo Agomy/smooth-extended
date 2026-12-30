@@ -153,8 +153,11 @@ const BAR: [&str; 9] = ["p.low.X", "p.low.Y", "p.low.Z", "p.low.W", "p.high.X", 
 
 /// How far apart the bars are, and how wide one is, in whole pixels, or some would look thicker than others.
 fn fine(width: f32) -> (f32, f32) {
-    let step = (width / BAR.len() as f32).round().max(3.0);
-    (step, (step * 0.62).round())
+    let bars = |step: f32| (step, (step * 0.62).round());
+    let all = |(step, w): (f32, f32)| step * (BAR.len() - 1) as f32 + w;
+    // Rounded up they may no longer fit, and the first one would be cut off.
+    let step = (width / BAR.len() as f32).round();
+    bars(if all(bars(step)) > width { step - 1.0 } else { step }.max(3.0))
 }
 
 /// What all waves follow, so that a sound moves them once and not once for each screen.
@@ -417,5 +420,19 @@ impl Lens {
         a.InsertKeyFrame(1.0, k)?;
         a.SetDuration(span(time.max(Duration::from_millis(1))))?;
         self.props.StartAnimation(h!("k"), &a)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_bars_fit_at_every_scale() {
+        for percent in 100..=300 {
+            let width = (26.0 * percent as f32 / 100.0).round();
+            let (step, w) = fine(width);
+            assert!(step * (BAR.len() - 1) as f32 + w <= width && w >= 2.0 && step > w, "{percent}%: {step} {w}");
+        }
     }
 }

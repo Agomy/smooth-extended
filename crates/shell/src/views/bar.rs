@@ -402,9 +402,10 @@ pub fn charge(d: &Device) -> String {
         None => tr("Charging").into(),
     }
 }
-/// Its colour, which is `rest` until it is low.
+/// Its colour, which is `rest` until it is low, and while something is done about that.
 pub fn charge_ink(c: &Palette, d: &Device, rest: Color) -> Color {
     match d.charge.percent {
+        _ if d.charge.charging => rest,
         Some(p) if p < gear::EMPTY => c.bad,
         Some(p) if p < gear::LOW => c.warn,
         _ => rest,
