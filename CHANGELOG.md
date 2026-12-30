@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+3
+
+### Changed
+
+- While you point at the music in the pill, the title stays as it is. Pause is on the cover, and previous and next are where the wave was. One
+  that the player does not offer is not shown.
+
 ## 0.7.1+2
 
 ### New

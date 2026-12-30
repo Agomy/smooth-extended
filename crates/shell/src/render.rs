@@ -653,12 +653,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         st.track.as_mut()?.title = "Northern Lights over the Old Harbour".into();
                         st.keys = Some(Keys { monitor: 1, width: 0.0, hold: false });
                     }
-                    "music-short" => {
+                    "music-short" | "music-video" => {
                         st.events.clear();
                         st.own.clear();
                         st.agents = None;
                         let t = st.track.as_mut()?;
-                        (t.title, t.artist, t.playing, t.can_prev) = ("Lights".into(), "Quiet".into(), false, false);
+                        (t.title, t.artist, t.playing, t.can_prev, t.can_next) = ("Lights".into(), "Quiet".into(), false, false, mode == "music-short");
                         st.keys = Some(Keys { monitor: 1, width: 0.0, hold: true });
                     }
                     "volume" => st.volume_until = Some(soon),
