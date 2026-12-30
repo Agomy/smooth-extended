@@ -7,8 +7,9 @@ those who use Smooth: what they will notice, in plain words.
 
 ### New
 
-- Light below an app on the bar shows that it makes sound, in the colour of the app, as is then the mark of the app in front. It is grey while the app is muted. Short tones do not count. Turn it
-  off under Settings → Apps and windows → Show which apps make sound.
+- Light below an app on the bar shows that it makes sound, in the colour of its icon. The mark of the app in front then has
+  the same colour. The light is grey while the app is muted, and short tones do not count. Turn it off under Settings → Apps and windows →
+  Show which apps make sound.
 
 ### Fixed
 
