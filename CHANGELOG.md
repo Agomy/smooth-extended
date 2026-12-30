@@ -10,6 +10,10 @@ those who use Smooth: what they will notice, in plain words.
 - While you point at the music in the pill, the title stays as it is. Pause is on the cover, and previous and next are where the wave was. One
   that the player does not offer is not shown.
 
+### Fixed
+
+- Smooth could crash when something changed about the sound devices after the bar had hidden, such as for a game or a film. This came with 0.7.1+2.
+
 ## 0.7.1+2
 
 ### New

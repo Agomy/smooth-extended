@@ -240,15 +240,22 @@ impl Ears {
         out.dedup();
         out
     }
-    /// Register before reading so we don't miss any events.
-    fn active(&mut self) -> Vec<Voice> {
+    /// Hear no more of the programs until `active` is asked again.
+    fn rest(&mut self) {
         let (on_new, on_state): (IAudioSessionNotification, IAudioSessionEvents) = (self.listener.to_interface(), self.listener.to_interface());
-        let mut out = vec![];
-        unsafe {
-            for (m, list) in self.held.drain(..) {
+        for (m, list) in self.held.drain(..) {
+            unsafe {
                 let _ = m.UnregisterSessionNotification(&on_new);
                 list.iter().for_each(|c| drop(c.0.UnregisterAudioSessionNotification(&on_state)));
             }
+        }
+    }
+    /// Register before reading so we don't miss any events.
+    fn active(&mut self) -> Vec<Voice> {
+        self.rest();
+        let (on_new, on_state): (IAudioSessionNotification, IAudioSessionEvents) = (self.listener.to_interface(), self.listener.to_interface());
+        let mut out = vec![];
+        unsafe {
             let Ok(all) = self.e.EnumAudioEndpoints(self.flow, DEVICE_STATE_ACTIVE) else { return out };
             let all: Vec<_> = (0..all.GetCount().unwrap_or(0)).filter_map(|i| all.Item(i).ok()).filter_map(|d| Some((d.GetId().map(take).ok()?, d))).collect();
             self.refused.retain(|r| all.iter().any(|d| d.0 == *r));
@@ -281,6 +288,14 @@ impl Ears {
             }
         }
         out
+    }
+}
+
+impl Drop for Ears {
+    /// Windows does not keep the listener alive for its news about devices, and would call one that is gone.
+    fn drop(&mut self) {
+        self.rest();
+        let _ = unsafe { self.e.UnregisterEndpointNotificationCallback(&self.listener.to_interface::<IMMNotificationClient>()) };
     }
 }
 
@@ -321,7 +336,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut hush = Hush::default();
         // Who can be heard. Whatever changes there rings, and a look follows a moment later, as it often rings many times.
         let rang = Arc::new(AtomicBool::new(false));
+        // They stay once they are there, since Windows may be calling them at the very moment nobody wants to know any more.
         let mut ears: Option<Ears> = None;
+        let mut hears = false;
         let (mut heard, mut look): (Heard, Option<Instant>) = Default::default();
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
@@ -396,15 +413,21 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
                 Cmd::Watch(w) => watch = *w,
                 Cmd::WatchMicrophones(w) => listen = *w,
-                Cmd::WatchVoices(w) if *w != ears.is_some() => {
-                    let (rang, own) = (rang.clone(), own.clone());
-                    let ring = move || {
-                        if !rang.swap(true, Relaxed) {
-                            let _ = own.send(Cmd::Refresh);
-                        }
-                    };
-                    ears = w.then(|| Ears::on(eRender, ring).ok()).flatten();
-                    (heard, look) = (Heard::default(), ears.is_some().then(Instant::now));
+                Cmd::WatchVoices(w) if *w != hears => {
+                    if *w && ears.is_none() {
+                        let (rang, own) = (rang.clone(), own.clone());
+                        let ring = move || {
+                            if !rang.swap(true, Relaxed) {
+                                let _ = own.send(Cmd::Refresh);
+                            }
+                        };
+                        ears = Ears::on(eRender, ring).ok();
+                    }
+                    if let Some(ears) = ears.as_mut().filter(|_| !*w) {
+                        ears.rest();
+                    }
+                    hears = *w && ears.is_some();
+                    (heard, look) = (Heard::default(), hears.then(Instant::now));
                 }
                 _ => {}
             }
@@ -429,7 +452,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             let quiet = if listen { out(&muted()) } else { last.quiet };
             let moment = Instant::now();
-            if rang.swap(false, Relaxed) && ears.is_some() {
+            if rang.swap(false, Relaxed) && hears {
                 look = look.or(Some(moment + SETTLE));
             }
             if let Some(ears) = ears.as_mut().filter(|_| look.is_some_and(|t| t <= moment)) {
@@ -712,6 +735,25 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "sets the default output to what it is"]
+    fn windows_calls_nobody_who_has_stopped_listening() {
+        let (tx, rx) = channel();
+        crate::util::thread("test", move || unsafe {
+            let to = start(Arc::new(|_| {}));
+            let (e, p) = (enumerator().unwrap(), CoCreateInstance::<_, IPolicyConfig>(&POLICY, None, CLSCTX_ALL).unwrap());
+            for n in 0..40 {
+                let _ = to.send(Cmd::WatchVoices(n % 2 == 0));
+                std::thread::sleep(Duration::from_millis(300));
+                // What is the default already becomes it once more, and Windows tells everybody.
+                let own = take(e.GetDefaultAudioEndpoint(eRender, eConsole).unwrap().GetId().unwrap());
+                p.SetDefaultEndpoint(PCWSTR(HSTRING::from(own).as_ptr()), eConsole).ok().unwrap();
+                std::thread::sleep(Duration::from_millis(300));
+            }
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(Duration::from_secs(60)).unwrap();
+    }
     #[test]
     #[ignore = "listens to this computer for ten seconds"]
     fn who_can_be_heard() {
