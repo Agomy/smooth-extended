@@ -1117,7 +1117,11 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
     }
 }
 
-/// The mark below the app in front. In light it has the same colour, as two next to each other would clash; the grey of a muted
+/// The light for several apps: that of one that can be heard, and grey only when all of them are muted.
+fn heard(lights: impl Iterator<Item = Color>) -> Option<Color> {
+    lights.reduce(|a, b| if a.a < 1.0 { b } else { a })
+}
+/// The mark below the app in front, and how far one is with something. In light it has the same colour, as two next to each other would clash; the grey of a muted
 /// app goes with any.
 fn front(accent: Color, light: Option<Color>) -> Color {
     light.filter(|l| l.a >= 1.0).unwrap_or(accent)
@@ -1201,7 +1205,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 // The dot grows along a line below it, or next to it from the bottom up. It comes first, since each goes
                 // beneath the ones before.
                 let col = match p.pace {
-                    Pace::Going => c.accent,
+                    Pace::Going => front(c.accent, light),
                     Pace::Paused => c.warn,
                     Pace::Failed => c.bad,
                 };
@@ -1249,7 +1253,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 };
                 ui.out.sprites.push(Sprite { key: button(st, t).key, r: at, draw, badge: None, magnify: false });
             }
-            let light = rest.iter().find_map(|t| st.sound_light(t));
+            let light = heard(rest.iter().filter_map(|t| st.sound_light(t)));
             if alert || rest.iter().any(on) {
                 let col = if alert { c.warn } else { front(c.accent, light) };
                 let dot = mark(r, edge, edge.turn(r.center_point()).0 - 8.0, 16.0);
@@ -1831,6 +1835,10 @@ mod tests {
         use smooth_core::color::Color;
         let red = Color::BLACK.mix(Color::WHITE, 0.5);
         assert_eq!([None, Some(red), Some(red.alpha(0.5))].map(|l| super::front(Color::WHITE, l)), [Color::WHITE, red, Color::WHITE]);
+        let grey = Color::WHITE.alpha(0.5);
+        for (lights, one) in [(vec![], None), (vec![grey, red], Some(red)), (vec![red, grey], Some(red)), (vec![grey, grey], Some(grey))] {
+            assert_eq!(super::heard(lights.into_iter()), one, "a muted app hides none that can be heard");
+        }
     }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {

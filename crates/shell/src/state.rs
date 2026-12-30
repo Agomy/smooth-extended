@@ -1630,8 +1630,9 @@ impl State {
         let other = new.iter().find(|n| n.1 != last).map_or(&last, |n| &n.1);
         Some([self.app_color(other), self.app_color(&last)])
     }
-    /// The colour of an app's picture. Until that is there, or if it is grey, it is the one of the interface.
+    /// The colour of an app's picture, also of one chosen for it. Until that is there, or if it is grey, it is the one of the interface.
     fn app_color(&self, id: &str) -> Color {
+        let id = self.cfg.bar.icons.get(id).filter(|p| self.icon(p).is_some()).map_or(id, |p| p);
         let Some(b) = self.icon(id).filter(|_| !id.is_empty()) else { return self.pal.accent };
         let mut known = self.colors.borrow_mut();
         let found = known.entry(id.to_string()).or_insert_with(|| {
@@ -2002,6 +2003,13 @@ pub mod tests {
         assert_eq!(st.sound_light(&tray), Some(st.pal.dim.alpha(0.5)), "without a window, and muted");
         st.sound.muted = true;
         assert_eq!(st.sound_light(&song), Some(st.pal.dim.alpha(0.5)), "the whole computer is");
+        st.sound.muted = false;
+        let plain = |bgra: [u8; 4]| Some(Bitmap::new(8, 8, bgra.repeat(64)));
+        st.icons.borrow_mut().extend([("song".to_string(), plain([200, 40, 20, 255])), ("own.png".to_string(), plain([20, 40, 200, 255]))]);
+        let blue = st.sound_light(&song).unwrap();
+        st.cfg.bar.icons.insert("song".into(), "own.png".into());
+        let red = st.sound_light(&song).unwrap();
+        assert!(blue.b > blue.r && red.r > red.b, "as the picture that is shown, {blue:?} {red:?}");
         st.cfg.bar.sounds = false;
         assert_eq!(st.sound_light(&song), None);
 
