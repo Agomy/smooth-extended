@@ -28,6 +28,11 @@ colours of the programs that sent something.
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/apps-still.jpg"><img src="docs/images/extended/apps.webp" alt="The pointer goes to the last place of the row, and the apps that did not fit come out"></picture></p>
 
+**Who makes that sound?** Light below an app shows that it can be heard, in the colour of its icon, and grey while it is muted. Short tones do not
+count.
+
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/sounds-still.jpg"><img src="docs/images/extended/sounds.webp" alt="Light comes up below two apps that play something, and one turns grey while it is muted"></picture></p>
+
 **A deck of players.** When several programs have something to play, their cards lie on top of each other. Turn them with the wheel.
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/extended/cards-still.jpg"><img src="docs/images/extended/cards.webp" alt="The cards of three players turn one after the other"></picture></p>
@@ -46,7 +51,6 @@ colours of the programs that sent something.
   has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
 - **Each screen as you like it:** the shape, the distance from the edge, the background, the space that is kept for the bar, the open apps and how much
   the meters show can differ from screen to screen. Choose one with *Settings for* at the top of the pages *Bar* and *Islands*.
-- **Who makes that sound:** light below an app on the bar shows that it can be heard, in the colour of the app, and grey while it is muted.
 - **Notification area:** the menus of programs such as Steam and G HUB open where they should.
 - **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
 

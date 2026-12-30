@@ -212,6 +212,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             return Some(vec![]);
         }
+        // Apps that only exist here: none makes sound, two do, or one of these is muted.
+        "sounds-none" | "sounds-two" | "sounds-muted" => {
+            st.code = None;
+            st.cfg.bar.order = vec![Island::Pill, Island::Apps, Island::Status];
+            let names = ["Mail", "Photos", "Music", "Chess", "Books", "Maps"];
+            st.tasks = names.iter().enumerate().map(|(i, n)| Task { id: n.to_string(), windows: if i % 2 == 0 { vec![900 + i as isize] } else { vec![] }, pinned: true }).collect();
+            st.active = 904;
+            let frame = st.wins[0].clone();
+            for (hwnd, exe) in [(902, "music"), (904, "books")] {
+                st.wins.push(os::wins::Win { hwnd, exe: exe.into(), ..frame.clone() });
+                st.owner.insert(hwnd, names[hwnd as usize - 900].into());
+            }
+            let voice = |exe: &str, muted| os::audio::Voice { exe: exe.into(), muted };
+            st.sound.voices = if name == "sounds-none" { vec![] } else { vec![voice("music", name == "sounds-muted"), voice("books", false)] };
+            return Some(vec![]);
+        }
         // Three players, one behind the other.
         "deck" | "player-deck" => {
             let player = |key, app: &str| os::media::Player { key, app: app.into(), playing: key < 3, can_play_pause: true, can_prev: true, can_next: true };

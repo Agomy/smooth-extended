@@ -1,6 +1,6 @@
 """Makes the moving pictures of the README from views that Smooth drew itself, with made-up data. Needs Pillow, numpy and scipy.
 
-    python docs/images/extended/move.py target/release/smooth.exe docs/images/extended [music notes shapes apps cards]
+    python docs/images/extended/move.py target/release/smooth.exe docs/images/extended [music notes shapes apps cards sounds]
 
 The parts, their places and the colours come from the program. Its springs (crates/motion) and its light (crates/compose/src/glow.rs) are
 written down here once more. The pointer and the switch between the shapes are staged.
@@ -9,7 +9,7 @@ import json,math,os,subprocess,sys,tempfile,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image,ImageDraw,ImageFont
 from scipy.ndimage import gaussian_filter
-SMOOTH,OUT=map(os.path.abspath,sys.argv[1:3]); WHICH=sys.argv[3:] or ['music','notes','shapes','apps','cards']
+SMOOTH,OUT=map(os.path.abspath,sys.argv[1:3]); WHICH=sys.argv[3:] or ['music','notes','shapes','apps','cards','sounds']
 FPS=25; D=tempfile.mkdtemp()
 FOLLOW=(22.,.82); CALM=(18.,1.)
 
@@ -275,6 +275,22 @@ def cards():
         X,Y=508,62; z=(.5-s.far((X,Y,26,42),13)*s.k).clip(0,1); d=s.far((X,Y,26,42),13); s.over((255,255,255),(1.1-np.abs(d+.7)*1.4).clip(0,1)*.8)
         q=smooth(u/.3) if u<.3 else 1; s.over((255,255,255),(.5-s.far((X+11.4,Y+8+(9*q if u<.45 else 9*(1-smooth((u-.45)/.4))),3.2,8),1.6)*s.k).clip(0,1)*(.55+.45*math.exp(-u*3)))
     save('cards',s,L,draw,2.5)
+
+def sounds():
+    l=layers('sounds','sounds-none','sounds-two','sounds-muted'); Q,U,M=l.bar('sounds-none'),l.bar('sounds-two'),l.bar('sounds-muted'); L=10.; A=Q['apps']; x,y,w,h=A['at']
+    s=Stage(l,560,92,2.3,x+w/2-280,1080-92,soft=60); of=lambda v:{p['key']:p for p in v['apps']['sprites']}; q,u,m=of(Q),of(U),of(M)
+    # The song plays, then the book; the song is muted and heard again; both end.
+    song=Track(L,(.8,1.),(8.6,0.),way=(9.,1.)); mute=Track(L,(4.6,1.),(6.6,0.),way=(12.,1.)); book=Track(L,(2.6,1.),(8.6,0.),way=(9.,1.)); on=lambda f,t:min(max(f(t),0),1)
+    def draw(t):
+        for v in Q.values(): s.shadow(v['at'],v['radius']); s.glass(v['at'],v['radius'])
+        for k,v in Q.items():
+            if k!='apps': s.view(v,*v['at'][:2])
+        s.pic(A['file'],x,y,w,h); a,g,r=on(song,t),on(mute,t),on(book,t)
+        def put(p,a): c=p['at']; s.pic(p['file'],x+c[0],y+c[1],c[2],c[3],a)
+        put(u['sound:Music'],a*(1-g)); put(m['sound:Music'],a*g); put(u['sound:Books'],r)
+        for k,p in q.items(): put(p,1.)
+        put(u['dot:Books'],r)
+    save('sounds',s,L,draw,5.6)
 if __name__=='__main__':
     with ProcessPoolExecutor() as p:
         for r in [p.submit(globals()[n]) for n in WHICH]: r.result()
