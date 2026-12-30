@@ -7,9 +7,10 @@ use smooth_core::config::{Count, Island, Showing, Units};
 use smooth_core::date::{Date, DAY};
 use smooth_core::drain::{Left, DAYS};
 use smooth_core::feeds::air_level;
-use smooth_core::gear::{Device, Kind as Gear};
+use smooth_core::gear::{self, Device, Kind as Gear};
 use smooth_core::i18n::{capital, pair, plural, span, tr, weekday, weekday_short};
 use smooth_core::parts;
+use smooth_core::strain::reads_as;
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
@@ -281,7 +282,7 @@ fn card(ui: &mut Ui, r: Rect, g: &Gpu) {
     let mut q = r.inset(14.0, 10.0);
     let mut t = q.cut_top(20.0);
     if let Some(v) = g.celsius {
-        ui.right(&temperature(ui.st, v), t.cut_right(60.0), 13.0, 600, c.text);
+        ui.right(&temperature(ui.st, v), t.cut_right(60.0), 13.0, 600, load_ink(&c, v / 100.0, c.text));
     }
     ui.text(&g.name, t, 13.0, 600, c.text);
     t = q.cut_top(20.0);
@@ -299,7 +300,7 @@ fn lately(ui: &mut Ui, a: &mut Rect, load: f32, loads: &std::collections::VecDeq
     a.cut_top(12.0);
     ui.card(r);
     r = r.inset(14.0, 12.0);
-    ui.text(&percent(load), r.cut_left(86.0), 26.0, 600, ui.c.text);
+    ui.text(&percent(load), r.cut_left(86.0), 26.0, 600, load_ink(&ui.c, load, ui.c.text));
     curve(ui, r, loads, 60, 2.0);
 }
 /// The colour of a program in the picture of the memory.
@@ -333,7 +334,7 @@ fn shares(ui: &mut Ui, a: &mut Rect, says: &str, used: u64, total: u64, by: By) 
     let s = percent(v);
     let w = ui.p.measure(&s, 26.0, 600) + 8.0;
     // The parts keep their colours, so this is what turns yellow and red.
-    ui.text(&s, rect(q.x, q.y + 11.0, w, 32.0), 26.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+    ui.text(&s, rect(q.x, q.y + 11.0, w, 32.0), 26.0, 600, load_ink(&c, v, c.text));
     ui.text(says, rect(q.x + w, q.y + 20.0, q.w - w, 18.0), 12.5, 400, c.dim);
     parts_bar(ui, rect(q.x, r.bottom() - 27.0, q.w, 13.0), used, total, by, TOP);
 }
@@ -424,7 +425,7 @@ fn cores(ui: &mut Ui, mut a: Rect) {
                 let t = rect(r.x + 7.0, r.y + 3.0, r.w - 14.0, 13.0);
                 ui.text(&(n * cols + i + 1).to_string(), t, 9.5, 600, c.faint);
                 let v = now.load();
-                ui.right(&percent(v), t, 9.5, 600, if v > 0.8 { load_color(&c, v) } else { c.dim });
+                ui.right(&percent(v), t, 9.5, 600, load_ink(&c, v, c.dim));
             }
         }
     }
@@ -728,7 +729,7 @@ fn group(ui: &mut Ui, r: Rect, group: &[&Plan]) {
                 let v = w.used / 100.0;
                 let mut t = rect(r.x, r.y, r.w, 20.0);
                 // There is no room to say when it will be over, only that it will be too early.
-                let col = if v > 0.8 { load_color(&c, v) } else { w.runs_out(now).map_or(c.text, |_| c.warn) };
+                let col = load_ink(&c, v, w.runs_out(now).map_or(c.text, |_| c.warn));
                 ui.right(&percent(st.cfg.ai.shown(v)), t.cut_right(40.0), 12.5, 600, col);
                 let name = window_name(&w);
                 let long = ui.p.measure(&name, 12.5, 400) + 6.0;
@@ -775,7 +776,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         let v = w.used / 100.0;
         let shown = st.cfg.ai.shown(v);
         let mut t = l.cut_top(20.0);
-        ui.right(&percent(shown), t.cut_right(42.0), 13.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+        ui.right(&percent(shown), t.cut_right(42.0), 13.0, 600, load_ink(&c, v, c.text));
         let left = w.resets_at - now;
         let when = match left {
             _ if w.resets_at == 0 => String::new(),
@@ -1049,10 +1050,14 @@ pub fn drain(ui: &Ui, r: Rect, d: &Device) {
             ui.p.chart(rect(r.x + p[0].to * r.w + k * w, r.y, (l - k) * w, r.h), &[at(k), at(l)], 1.2, c.dim, false);
         }
     }
+    // As the ring of the device: what stands out is that it was low.
+    let bands = [(0.0, c.bad), (reads_as(gear::EMPTY as f32), c.warn), (reads_as(gear::LOW as f32), c.accent)];
     for p in &runs {
         // One look alone would be too short to see.
         let w = ((p.to - p.from) * r.w).max(2.0);
-        ui.p.chart(rect((r.x + p.from * r.w).min(r.right() - w), r.y, w, r.h), &p.levels, 1.8, c.accent, true);
+        let last = p.levels.len().saturating_sub(1).max(1) as f32;
+        let all: Vec<_> = p.levels.iter().enumerate().map(|(i, v)| (i as f32 / last, *v)).collect();
+        ui.p.chart_at(rect((r.x + p.from * r.w).min(r.right() - w), r.y, w, r.h), &all, 1.8, &bands, true);
     }
 }
 

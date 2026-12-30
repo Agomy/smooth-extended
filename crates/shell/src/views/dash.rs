@@ -33,11 +33,13 @@ fn past<T>(st: &State, of: impl Fn(&Stats) -> Option<T>) -> Past<T> {
 fn parts(v: &Past, most: f32) -> Past {
     v.iter().map(|(t, v)| (*t, v / most)).collect()
 }
-/// A curve that ends now. It begins further to the right if less is known, and has a gap where nothing was measured.
-fn curve(ui: &Ui, r: Rect, v: &Past, width: f32, col: Color, fill: bool) {
+/// A curve that ends now. It begins further to the right if less is known, and has a gap where nothing was measured. In a `load` only what
+/// is too much has the colours for that, so one sees when it was.
+fn curve(ui: &Ui, r: Rect, v: &Past, width: f32, col: Color, fill: bool, load: bool) {
     let now = ui.st.past.back().map_or(0.0, |m| m.at);
-    for part in strokes(v, now, span(ui.st), r.w) {
-        ui.p.chart_at(r, &part, width, col, fill);
+    let bands = load_bands(&ui.c, col);
+    for part in strokes(v, now, span(ui.st), r.w, if load { bands[1].0 } else { f32::INFINITY }) {
+        ui.p.chart_at(r, &part, width, &bands[..if load { 3 } else { 1 }], fill);
     }
 }
 fn lines(ui: &Ui, r: Rect) {
@@ -46,7 +48,7 @@ fn lines(ui: &Ui, r: Rect) {
     }
 }
 /// Curves over all of `r`, with the time below them if there is room.
-fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Past, Color)]) {
+fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Past, Color)], load: bool) {
     if axis {
         let t = r.cut_bottom(AXIS);
         let t = rect(t.x, t.y + 3.0, t.w, t.h - 3.0);
@@ -55,7 +57,7 @@ fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Past, Color)]) {
     }
     lines(ui, r);
     for (n, (v, col)) in all.iter().enumerate() {
-        curve(ui, r, v, 1.8, *col, n == 0);
+        curve(ui, r, v, 1.8, *col, n == 0, load);
     }
 }
 /// A large number with its name, next to its curve.
@@ -64,21 +66,21 @@ fn main(ui: &mut Ui, r: Rect, says: &str, v: f32, all: Past) {
     ui.card(r);
     let mut q = r.inset(14.0, 11.0);
     let left = q.cut_left((q.w * 0.17).clamp(92.0, 120.0));
-    ui.text(&percent(v), rect(left.x, left.y, left.w, 38.0), 30.0, 600, if v > 0.92 { load_color(&c, v) } else { c.text });
+    ui.text(&percent(v), rect(left.x, left.y, left.w, 38.0), 30.0, 600, load_ink(&c, v, c.text));
     ui.text(says, rect(left.x, left.y + 38.0, left.w - 6.0, 18.0), 12.0, 400, c.dim);
-    curves(ui, q, true, &[(all, c.accent)]);
+    curves(ui, q, true, &[(all, c.accent)], true);
 }
-/// A name and a value above their curve.
-fn small(ui: &mut Ui, r: Rect, name: &str, value: &str, all: Past) {
+/// A name and a value above their curve. `load`: how much that is of what is possible, if there is such a thing.
+fn small(ui: &mut Ui, r: Rect, name: &str, value: &str, load: Option<f32>, all: Past) {
     let c = ui.c;
     ui.card(r);
     let mut q = r.inset(12.0, 9.0);
     let t = q.cut_top(20.0);
     ui.text(name, t, 12.5, 400, c.dim);
-    ui.right(value, t, 14.0, 600, c.text);
+    ui.right(value, t, 14.0, 600, load.map_or(c.text, |v| load_ink(&c, v, c.text)));
     q.cut_top(4.0);
     if q.h > 10.0 {
-        curves(ui, q, q.h > 60.0, &[(all, c.accent)]);
+        curves(ui, q, q.h > 60.0, &[(all, c.accent)], load.is_some());
     }
 }
 /// Two directions in one picture, on one scale that is written above it.
@@ -87,7 +89,7 @@ fn both(ui: &Ui, mut r: Rect, axis: bool, least: f64, of: impl Fn(&Stats) -> Opt
     let most = ceiling(v.iter().flat_map(|(_, v)| [v.0, v.1]).fold(0.0, f64::max), least);
     ui.right(&speed(&ui.st.cfg.bar, most), r.cut_top(15.0), 11.0, 400, ui.c.dim);
     let part = |f: fn(&(f64, f64)) -> f64| v.iter().map(|(t, v)| (*t, (f(v) / most) as f32)).collect();
-    curves(ui, r, axis, &[(part(|v| v.0), ui.c.accent), (part(|v| v.1), ui.c.second())]);
+    curves(ui, r, axis, &[(part(|v| v.0), ui.c.accent), (part(|v| v.1), ui.c.second())], false);
 }
 
 /// The way out, in the panel at the top right, and beside it how far back all curves go.
@@ -125,7 +127,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
                     // As far as the fastest it has been, so the lowest shows as well.
                     let all = past(st, |s| s.clock);
                     let most = all.iter().fold(v, |a, b| a.max(b.1)) * 1.15;
-                    small(ui, r, tr("Clock speed"), &ghz(v), parts(&all, most));
+                    small(ui, r, tr("Clock speed"), &ghz(v), None, parts(&all, most));
                 }
             }
             main(ui, a.cut_top((a.h * 0.25).clamp(92.0, 126.0)), tr("Total load"), s.cpu, past(st, |s| Some(s.cpu)));
@@ -146,19 +148,19 @@ pub fn draw(ui: &mut Ui, i: Island) {
             let of = |f: fn(&Gpu) -> Option<f32>| past(st, |s| s.gpus.iter().find(|x| x.id == g.id).and_then(f));
             main(ui, a.cut_top((a.h * 0.25).clamp(92.0, 126.0)), tr("Load"), g.load, of(|g| Some(g.load)));
             a.cut_top(10.0);
-            let mut all = vec![(tr("Video memory"), format!("{} / {}", bytes(g.used), bytes(g.total)), of(|g| Some(part(g.used, g.total))))];
-            all.extend(g.celsius.map(|t| (tr("Temperature"), temperature(st, t), of(|g| g.celsius.map(|t| t / 100.0)))));
+            let mut all = vec![(tr("Video memory"), format!("{} / {}", bytes(g.used), bytes(g.total)), Some(part(g.used, g.total)), of(|g| Some(part(g.used, g.total))))];
+            all.extend(g.celsius.map(|t| (tr("Temperature"), temperature(st, t), Some(t / 100.0), of(|g| g.celsius.map(|t| t / 100.0)))));
             if let Some(n) = g.fan {
                 let v = of(|g| g.fan.map(|n| n as f32));
                 let most = v.iter().fold(2000.0f32, |a, b| a.max(b.1 * 1.1));
-                all.push((tr("Fan"), tr("{} rpm").replace("{}", &n.to_string()), parts(&v, most)));
+                all.push((tr("Fan"), tr("{} rpm").replace("{}", &n.to_string()), None, parts(&v, most)));
             }
-            all.extend(g.power.map(|p| (tr("Power draw"), percent(p), of(|g| g.power))));
+            all.extend(g.power.map(|p| (tr("Power draw"), percent(p), Some(p), of(|g| g.power))));
             let side = a.cut_right((a.w * 0.42).clamp(230.0, 300.0));
             a.cut_right(14.0);
             let h = ((a.h + 8.0) / all.len() as f32 - 8.0).min(150.0);
-            for (name, value, v) in all {
-                small(ui, a.cut_top(h), name, &value, v);
+            for (name, value, load, v) in all {
+                small(ui, a.cut_top(h), name, &value, load, v);
                 a.cut_top(8.0);
             }
             top(ui, side, By::Gpu, room(side.h, By::Gpu, LISTED));
@@ -217,7 +219,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
                 let mut q = r.inset(12.0, 7.0);
                 let mut t = q.cut_top(18.0);
                 let says = charge(d);
-                ui.right(&says, t.cut_right(ui.p.measure(&says, 13.0, 600) + 2.0), 13.0, 600, c.text);
+                ui.right(&says, t.cut_right(ui.p.measure(&says, 13.0, 600) + 2.0), 13.0, 600, charge_ink(&c, d, c.text));
                 t.cut_right(6.0);
                 ui.text(&d.name, t, 12.5, 400, c.text);
                 ui.text(&lasts(st, d).unwrap_or_else(|| tr("Charging").into()), q.cut_bottom(16.0), 11.5, 400, c.dim);
@@ -285,11 +287,11 @@ fn cores(ui: &mut Ui, a: Rect) {
                     if t.w > w + 26.0 {
                         ui.text(&format!("T{thread}"), t, 11.0, 400, c.dim);
                     }
-                    ui.right(&says, t.cut_right(w), 11.5, 600, if v > 0.92 { load_color(&c, v) } else { c.text });
+                    ui.right(&says, t.cut_right(w), 11.5, 600, load_ink(&c, v, c.text));
                     r.cut_top(3.0);
                 }
                 lines(ui, r);
-                curve(ui, r, &past(st, |s| s.cores.get(k).and_then(f)), 1.4, col, true);
+                curve(ui, r, &past(st, |s| s.cores.get(k).and_then(f)), 1.4, col, true, true);
                 thread += 1;
             }
         }

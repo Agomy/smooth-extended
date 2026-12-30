@@ -12,6 +12,7 @@ use smooth_core::feeds::Sky;
 use smooth_core::gear::{self, Device};
 use smooth_core::i18n::{comma, pair, plural, span, tr};
 use smooth_core::stash::StashKind;
+use smooth_core::strain::{reads_as, strain, Strain, FULL, HIGH};
 use smooth_core::tasks::{pile, Task};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
@@ -300,7 +301,7 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&Plan, Vec<Window>)> {
 fn limit_rings(ui: &Ui, r: Rect, all: &[Window], radius: f32, width: f32, quiet: Color) {
     for (i, w) in all.iter().enumerate() {
         let (c, v) = (&ui.c, w.used / 100.0);
-        let col = if v > 0.8 { load_color(c, v) } else { quiet };
+        let col = load_ink(c, v, quiet);
         ui.p.ring(r.cx(), r.cy(), radius - (width + 1.4) * i as f32, width, ui.st.cfg.ai.shown(v), col, load_track(c, v));
     }
 }
@@ -313,20 +314,25 @@ pub fn percent(v: f32) -> String {
     smooth_core::i18n::percent((v.clamp(0.0, 1.0) * 100.0).round() as u32)
 }
 pub fn load_color(c: &Palette, v: f32) -> Color {
-    if v > 0.92 {
-        c.bad
-    } else if v > 0.8 {
-        c.warn
-    } else {
-        c.accent
+    load_ink(c, v, c.accent)
+}
+/// The same for what looks like `rest` as long as there is nothing to say.
+pub fn load_ink(c: &Palette, v: f32, rest: Color) -> Color {
+    match strain(v) {
+        Strain::Full => c.bad,
+        Strain::High => c.warn,
+        Strain::Calm => rest,
     }
+}
+/// And for a curve in which only what is too much stands out.
+pub fn load_bands(c: &Palette, rest: Color) -> [(f32, Color); 3] {
+    [(0.0, rest), (reads_as(HIGH), c.warn), (reads_as(FULL), c.bad)]
 }
 /// The empty part next to it. That is all there is to see of a limit with nothing left, so it has to say so.
 pub fn load_track(c: &Palette, v: f32) -> Color {
-    if v > 0.8 {
-        load_color(c, v).alpha(0.3)
-    } else {
-        c.track
+    match strain(v) {
+        Strain::Calm => c.track,
+        _ => load_color(c, v).alpha(0.3),
     }
 }
 pub fn words(ai: &Ai) -> &'static str {
@@ -396,6 +402,14 @@ pub fn charge(d: &Device) -> String {
         None => tr("Charging").into(),
     }
 }
+/// Its colour, which is `rest` until it is low.
+pub fn charge_ink(c: &Palette, d: &Device, rest: Color) -> Color {
+    match d.charge.percent {
+        Some(p) if p < gear::EMPTY => c.bad,
+        Some(p) if p < gear::LOW => c.warn,
+        _ => rest,
+    }
+}
 /// A device in a ring that shows how full its battery is.
 pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
     let c = ui.c;
@@ -411,12 +425,7 @@ pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
         gear::Kind::Other => g::BATTERY[5],
     };
     let b = d.charge;
-    let col = match b.percent {
-        _ if b.charging => c.good,
-        Some(p) if p < gear::EMPTY => c.bad,
-        Some(p) if p < gear::LOW => c.warn,
-        _ => c.accent,
-    };
+    let col = if b.charging { c.good } else { charge_ink(&c, d, c.accent) };
     ui.p.ring(r.cx(), r.cy(), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
     ui.p.icon(glyph, r, 11.0 * k, c.text);
     if b.charging {
@@ -652,7 +661,7 @@ fn short(f: &mut Flow, form: Meters, glyph: char, v: f32, says: &str, like: &str
     let c = f.c;
     if form == Meters::Number {
         let w = f.wide(says, 13.0, 600).max(f.wide(like, 13.0, 600)).ceil() + 1.0;
-        return f.add(w, |ui, r| ui.center(says, r, 13.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text }));
+        return f.add(w, |ui, r| ui.center(says, r, 13.0, 600, load_ink(&c, v, c.text)));
     }
     gauge(f, v, glyph);
     f.step(6.0);
@@ -864,7 +873,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.add(17.0, |ui, r| sign(ui, CARD, r, 15.0, c.dim));
                     f.step(7.0);
                 }
-                f.sized(&temperature(st, *t), &temperature(st, 88.0), 13.0, 600, c.text);
+                f.sized(&temperature(st, *t), &temperature(st, 88.0), 13.0, 600, load_ink(&c, t / 100.0, c.text));
             }
             (g, _) => busy(f, form, CARD, g.map(|g| g.load), st.gpu.of(g.map_or(0, |g| g.id))),
         },

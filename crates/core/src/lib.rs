@@ -47,6 +47,7 @@ pub mod start;
 pub mod stash;
 pub mod stats;
 pub mod store;
+pub mod strain;
 pub mod tasks;
 pub mod toast;
 pub mod tray_menu;

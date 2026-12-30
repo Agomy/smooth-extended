@@ -1375,7 +1375,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         let t = i as f32 - (KEPT as f32 - 300.0);
         let busy = (((t - 90.0) / 6.0).clamp(0.0, 1.0) * ((135.0 - t) / 6.0).clamp(0.0, 1.0)) * (0.85 + 0.15 * (t * 0.9).sin());
         let wave = |k: f32| (t * k).sin() * 0.5 + (t * k * 2.7).sin() * 0.5;
-        s.cpu = 0.38 + 0.03 * wave(0.21) + busy * 0.34;
+        s.cpu = 0.38 + 0.03 * wave(0.21) + busy * 0.55;
         for (n, c) in s.cores.iter_mut().enumerate() {
             let v = |v: f32, k: f32| (v * (1.0 + 0.4 * wave(k + n as f32 * 0.013)) + busy * 0.3).clamp(0.0, 1.0);
             *c = os::stats::Core { first: v(c.first, 0.31), second: c.second.map(|s| v(s, 0.23)) };

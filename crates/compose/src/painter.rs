@@ -547,13 +547,28 @@ impl<'a> Painter<'a> {
     /// A smooth line through `values` (0..=1, in the order one reads), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
         let last = values.len().saturating_sub(1).max(1) as f32;
-        self.chart_at(a, &values.iter().enumerate().map(|(i, v)| (i as f32 / last, *v)).collect::<Vec<_>>(), width, col, fill);
+        self.chart_at(a, &values.iter().enumerate().map(|(i, v)| (i as f32 / last, *v)).collect::<Vec<_>>(), width, &[(0.0, col)], fill);
     }
-    /// The same through points that say how far to the right they are, 0–1.
-    pub fn chart_at(&self, a: Rect, values: &[(f32, f32)], width: f32, col: Color, fill: bool) {
-        if values.len() < 2 {
+    /// The same through points that say how far to the right they are, 0–1. It changes its colour with its height: each of `bands` begins at
+    /// a value, the lowest first.
+    pub fn chart_at(&self, a: Rect, values: &[(f32, f32)], width: f32, bands: &[(f32, Color)], fill: bool) {
+        if values.len() < 2 || a.h <= 0.0 {
             return;
         }
+        // Most curves stay within one of them, and one colour is less work.
+        let (low, high) = values.iter().fold((1.0f32, 0.0f32), |(l, h), v| (l.min(v.1), h.max(v.1)));
+        let first = bands.iter().rposition(|b| b.0 <= low).unwrap_or(0);
+        let Some(bands) = bands.get(first..bands.iter().rposition(|b| b.0 <= high).unwrap_or(0).max(first) + 1).filter(|b| !b.is_empty()) else { return };
+        // From the top down, with a hard change where the next one begins. A line right on it belongs to the upper one with all of its width.
+        let stops = |ink: &dyn Fn(Color, f32) -> Color| {
+            let mut all = vec![(0.0, ink(bands[bands.len() - 1].1, 0.0))];
+            for p in bands.windows(2).rev() {
+                let y = (1.0 - p[1].0 + width / 2.0 / a.h).clamp(0.0, 1.0);
+                all.extend([(y, ink(p[1].1, y)), (y, ink(p[0].1, y))]);
+            }
+            all.push((1.0, ink(bands[0].1, 1.0)));
+            all
+        };
         let step = a.w * (values[values.len() - 1].0 - values[0].0) / (values.len() - 1) as f32;
         let p = |i: usize| (self.at_x(a.x + values[i].0 * a.w), a.bottom() - values[i].1.clamp(0.0, 1.0) * a.h);
         let curve = |s: &ID2D1GeometrySink| unsafe {
@@ -576,7 +591,7 @@ impl<'a> Painter<'a> {
                 s.AddLine(v2(p(values.len() - 1).0, a.bottom()));
                 s.EndFigure(D2D1_FIGURE_END_CLOSED);
             });
-            if let (Some(g), Some(b)) = (g, self.gradient(&[(0.0, col.alpha(col.a * 0.35)), (1.0, col.alpha(0.0))], (a.x, a.y), (a.x, a.bottom()))) {
+            if let (Some(g), Some(b)) = (g, self.gradient(&stops(&|col, y| col.alpha(col.a * 0.35 * (1.0 - y))), (a.x, a.y), (a.x, a.bottom()))) {
                 unsafe { self.dc.FillGeometry(&g, &b, None) }
             }
         }
@@ -585,7 +600,12 @@ impl<'a> Painter<'a> {
             curve(s);
             s.EndFigure(D2D1_FIGURE_END_OPEN);
         });
-        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+        let Some(g) = g else { return };
+        if let [(_, col)] = bands {
+            if let Some(b) = self.brush(*col) {
+                unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+            }
+        } else if let Some(b) = self.gradient(&stops(&|col, _| col), (a.x, a.y), (a.x, a.bottom())) {
             unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
         }
     }
