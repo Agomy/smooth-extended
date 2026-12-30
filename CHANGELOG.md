@@ -15,9 +15,8 @@ those who use Smooth: what they will notice, in plain words.
 
 - What is too much has the same colours everywhere: amber from 80%, red from 90%. That goes for loads, memory, the limits of AI services and, in °C,
   for the temperature of the graphics card, which had no colours so far. Red used to begin only after 92%.
-- In the curves of the dashboard only the part above these marks is coloured, so you see when it was too much, also in the
-  large ones of an hour, where a short peak is not lost. The curves of batteries do the
-  same below 20% and 10%.
+- In the curves of the dashboard only the part above these marks is coloured, so you see when it was too much, also in the large ones of
+  an hour, where a short peak is not lost. The curves of batteries do the same below 20% and 10%.
 - What an app counts, such as unread messages, now glows around its icon in the colour of the app, with nothing on the icon itself: one notch for
   each, and from six on a whole line. Point at the icon for the number.
 - The bars that move with the music are finer: nine slim ones in place of five, each for its own part of the sound, bright in the middle and fading
