@@ -1369,10 +1369,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.processor = "Example 9 5950X".into();
     st.stats.cores = st.cores.iter().filter_map(|c| c.back().copied()).collect();
     // Something is loaded, and the graphics card has to wait for it.
-    let now = Instant::now();
-    for i in 0..MOMENTS {
+    for i in 0..KEPT as usize {
         let mut s = st.stats.clone();
-        let t = i as f32;
+        // The last five minutes begin with 0.
+        let t = i as f32 - (KEPT as f32 - 300.0);
         let busy = (((t - 90.0) / 6.0).clamp(0.0, 1.0) * ((135.0 - t) / 6.0).clamp(0.0, 1.0)) * (0.85 + 0.15 * (t * 0.9).sin());
         let wave = |k: f32| (t * k).sin() * 0.5 + (t * k * 2.7).sin() * 0.5;
         s.cpu = 0.38 + 0.03 * wave(0.21) + busy * 0.34;
@@ -1386,8 +1386,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         if let Some(g) = s.gpus.first_mut() {
             g.load = 0.36 + 0.05 * wave(0.4) - busy * 0.2;
             g.used = ((4.0 + 2.2 * more) * GB as f32) as u64;
-            g.celsius = Some(45.0 + 7.0 * (t / 300.0) - busy * 3.0);
-            g.fan = Some((1300.0 + 240.0 * (t / 300.0)) as u32);
+            g.celsius = Some(45.0 + 7.0 * (t / 300.0).max(0.0) - busy * 3.0);
+            g.fan = Some((1300.0 + 240.0 * (t / 300.0).max(0.0)) as u32);
             g.power = Some(0.55 + 0.03 * wave(0.3) - busy * 0.25);
         }
         for (n, d) in s.disks.iter_mut().enumerate() {
@@ -1395,7 +1395,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             d.written = (0.05 + 0.04 * wave(0.37) as f64) * if n == 0 { 1e8 } else { 1e7 };
         }
         (s.down, s.up) = (6e5 + 5e5 * wave(0.3) as f64, 1e5 + 8e4 * wave(0.5) as f64);
-        st.past.push_back(Moment { at: now, stats: s });
+        st.past.push_back(Moment { at: i as f64, stats: s });
     }
     let utc = os::util::now();
     let note = |id, app: &str, aumid: &str, title: &str, body: &str, ago| os::notify::Note {

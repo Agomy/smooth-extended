@@ -345,6 +345,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "general.replace_taskbar",
             "games.step_aside",
             "dashboard.again",
+            "dashboard.record",
             "tools.task_manager",
             "tools.file_manager",
             "tools.settings",
@@ -557,6 +558,8 @@ fn general(l: &mut List) {
     l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
     l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
     l.toggle(tr("Open the dashboard again"), tr("At the next start, where it was, unless you closed it"), cfg.dashboard.again, |c| c.dashboard.again ^= true);
+    let about = tr("Its curves show up to an hour as soon as it opens. Kept in memory only");
+    l.toggle(tr("Record for the dashboard all the time"), about, cfg.dashboard.record, |c| c.dashboard.record ^= true);
     stand_ins(l);
 }
 
@@ -1505,6 +1508,7 @@ mod tests {
             "games.exes",
             "dashboard.open",
             "dashboard.screen",
+            "dashboard.minutes",
             "gear.hidden",
             "bar.pins",
             "bar.start_pins",

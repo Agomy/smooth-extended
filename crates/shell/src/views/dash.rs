@@ -5,10 +5,11 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
 use smooth_core::config::Island;
-use smooth_core::dash::{ceiling, grid};
+use smooth_core::dash::{ceiling, grid, strokes, SPANS};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::stats::{By, Disk, Gpu, Stats};
+use std::rc::Rc;
 
 /// The parts, in the order of `smooth_core::dash::arrange`.
 pub const PARTS: [Island; 6] = [Island::Cpu, Island::Gpu, Island::Memory, Island::Disk, Island::Network, Island::Gear];
@@ -16,14 +17,28 @@ pub const LISTS: [By; 5] = [By::Cpu, By::Gpu, By::Memory, By::Disk, By::Network]
 /// The line below a curve that says how far back it goes.
 const AXIS: f32 = 17.0;
 
-/// The values of the last minutes; those that are not known are left out.
-fn past(st: &State, of: impl Fn(&Stats) -> Option<f32>) -> Vec<f32> {
-    st.past.iter().filter_map(|m| of(&m.stats)).collect()
+/// When something was measured, in seconds, and what it was.
+type Past<T = f32> = Vec<(f64, T)>;
+
+/// How far back the curves go, in seconds.
+fn span(st: &State) -> f64 {
+    st.cfg.dashboard.span() as f64 * 60.0
 }
-/// A curve that ends now. While there are few moments it begins further to the right.
-fn curve(ui: &Ui, r: Rect, v: &[f32], width: f32, col: Color, fill: bool) {
-    let w = r.w * (v.len().saturating_sub(1) as f32 / (MOMENTS - 1) as f32).min(1.0);
-    ui.p.chart(rect(r.right() - w, r.y, w, r.h), v, width, col, fill);
+/// The values of the last minutes; those that are not known are left out.
+fn past<T>(st: &State, of: impl Fn(&Stats) -> Option<T>) -> Past<T> {
+    let from = st.past.back().map_or(0.0, |m| m.at) - span(st);
+    st.past.range(st.past.partition_point(|m| m.at < from)..).filter_map(|m| Some((m.at, of(&m.stats)?))).collect()
+}
+/// All of them as parts of `most`.
+fn parts(v: &Past, most: f32) -> Past {
+    v.iter().map(|(t, v)| (*t, v / most)).collect()
+}
+/// A curve that ends now. It begins further to the right if less is known, and has a gap where nothing was measured.
+fn curve(ui: &Ui, r: Rect, v: &Past, width: f32, col: Color, fill: bool) {
+    let now = ui.st.past.back().map_or(0.0, |m| m.at);
+    for part in strokes(v, now, span(ui.st), r.w) {
+        ui.p.chart_at(r, &part, width, col, fill);
+    }
 }
 fn lines(ui: &Ui, r: Rect) {
     for k in [0.25, 0.5, 0.75] {
@@ -31,11 +46,11 @@ fn lines(ui: &Ui, r: Rect) {
     }
 }
 /// Curves over all of `r`, with the time below them if there is room.
-fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Vec<f32>, Color)]) {
+fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Past, Color)]) {
     if axis {
         let t = r.cut_bottom(AXIS);
         let t = rect(t.x, t.y + 3.0, t.w, t.h - 3.0);
-        ui.text(&tr("{} min ago").replace("{}", &(MOMENTS / 60).to_string()), t, 11.0, 400, ui.c.dim);
+        ui.text(&tr("{} min ago").replace("{}", &ui.st.cfg.dashboard.span().to_string()), t, 11.0, 400, ui.c.dim);
         ui.right(tr("now"), t, 11.0, 400, ui.c.dim);
     }
     lines(ui, r);
@@ -44,7 +59,7 @@ fn curves(ui: &Ui, mut r: Rect, axis: bool, all: &[(Vec<f32>, Color)]) {
     }
 }
 /// A large number with its name, next to its curve.
-fn main(ui: &mut Ui, r: Rect, says: &str, v: f32, all: Vec<f32>) {
+fn main(ui: &mut Ui, r: Rect, says: &str, v: f32, all: Past) {
     let c = ui.c;
     ui.card(r);
     let mut q = r.inset(14.0, 11.0);
@@ -54,7 +69,7 @@ fn main(ui: &mut Ui, r: Rect, says: &str, v: f32, all: Vec<f32>) {
     curves(ui, q, true, &[(all, c.accent)]);
 }
 /// A name and a value above their curve.
-fn small(ui: &mut Ui, r: Rect, name: &str, value: &str, all: Vec<f32>) {
+fn small(ui: &mut Ui, r: Rect, name: &str, value: &str, all: Past) {
     let c = ui.c;
     ui.card(r);
     let mut q = r.inset(12.0, 9.0);
@@ -68,17 +83,23 @@ fn small(ui: &mut Ui, r: Rect, name: &str, value: &str, all: Vec<f32>) {
 }
 /// Two directions in one picture, on one scale that is written above it.
 fn both(ui: &Ui, mut r: Rect, axis: bool, least: f64, of: impl Fn(&Stats) -> Option<(f64, f64)>) {
-    let v: Vec<_> = ui.st.past.iter().filter_map(|m| of(&m.stats)).collect();
-    let most = ceiling(v.iter().flat_map(|v| [v.0, v.1]).fold(0.0, f64::max), least);
+    let v = past(ui.st, of);
+    let most = ceiling(v.iter().flat_map(|(_, v)| [v.0, v.1]).fold(0.0, f64::max), least);
     ui.right(&speed(&ui.st.cfg.bar, most), r.cut_top(15.0), 11.0, 400, ui.c.dim);
-    let part = |f: fn(&(f64, f64)) -> f64| v.iter().map(|v| (f(v) / most) as f32).collect();
+    let part = |f: fn(&(f64, f64)) -> f64| v.iter().map(|(t, v)| (*t, (f(v) / most) as f32)).collect();
     curves(ui, r, axis, &[(part(|v| v.0), ui.c.accent), (part(|v| v.1), ui.c.second())]);
 }
 
-/// The way out, in the panel at the top right.
+/// The way out, in the panel at the top right, and beside it how far back all curves go.
 fn close(ui: &mut Ui, a: Rect) -> Rect {
     let mut t = a;
     t.cut_right(32.0);
+    let now = ui.st.cfg.dashboard.span();
+    let items = SPANS.map(|m| (format!("{m} {}", tr("min")), m == now, Act::Set(Rc::new(move |c| c.dashboard.minutes = m))));
+    let one = items.iter().map(|i| ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 16.0;
+    let r = t.cut_right(one * items.len() as f32 + 12.0);
+    ui.segments(rect(r.x, a.y - 2.0, r.w, 28.0), &items);
+    t.cut_right(12.0);
     let name = tr("Close the dashboard");
     ui.icon_button(rect(a.right() - 26.0, a.y - 2.0, 28.0, 28.0), g::CLOSE, name, Act::Dash(false));
     t
@@ -103,8 +124,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
                     side.cut_bottom(8.0);
                     // As far as the fastest it has been, so the lowest shows as well.
                     let all = past(st, |s| s.clock);
-                    let most = all.iter().fold(v, |a, b| a.max(*b)) * 1.15;
-                    small(ui, r, tr("Clock speed"), &ghz(v), all.iter().map(|v| v / most).collect());
+                    let most = all.iter().fold(v, |a, b| a.max(b.1)) * 1.15;
+                    small(ui, r, tr("Clock speed"), &ghz(v), parts(&all, most));
                 }
             }
             main(ui, a.cut_top((a.h * 0.25).clamp(92.0, 126.0)), tr("Total load"), s.cpu, past(st, |s| Some(s.cpu)));
@@ -129,8 +150,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
             all.extend(g.celsius.map(|t| (tr("Temperature"), temperature(st, t), of(|g| g.celsius.map(|t| t / 100.0)))));
             if let Some(n) = g.fan {
                 let v = of(|g| g.fan.map(|n| n as f32));
-                let most = v.iter().fold(2000.0f32, |a, b| a.max(*b * 1.1));
-                all.push((tr("Fan"), tr("{} rpm").replace("{}", &n.to_string()), v.iter().map(|v| v / most).collect()));
+                let most = v.iter().fold(2000.0f32, |a, b| a.max(b.1 * 1.1));
+                all.push((tr("Fan"), tr("{} rpm").replace("{}", &n.to_string()), parts(&v, most)));
             }
             all.extend(g.power.map(|p| (tr("Power draw"), percent(p), of(|g| g.power))));
             let side = a.cut_right((a.w * 0.42).clamp(230.0, 300.0));

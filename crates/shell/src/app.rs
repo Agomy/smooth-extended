@@ -50,9 +50,10 @@ fn asks_devices(awake: bool, beside: bool, on_bar: bool, opened: bool) -> bool {
 }
 
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
-fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
+/// `quietly`: on the bar, or only recorded for the dashboard.
+fn measure_every(quietly: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
-        _ if !on_bar && !opened => None,
+        _ if !quietly && !opened => None,
         // What is there may be old. The processor's load needs two looks.
         _ if looks == 0 => Some(0),
         _ if looks == 1 => Some(250),
@@ -870,6 +871,10 @@ impl App {
     fn shows(&self, which: impl Fn(Island) -> bool) -> bool {
         self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.bar.iter().any(|b| which(b.0)))
     }
+    /// The curves of the dashboard go on while nobody sees them. With the screens off there is nothing to look back at.
+    fn records(&self) -> bool {
+        self.visible && self.st.cfg.dashboard.record
+    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         self.media_keys();
@@ -877,7 +882,11 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        if let Some(ms) = measure_every(self.shows(Island::meter), self.dash_seen() || widget.is_some_and(Island::meter), self.game, self.looks) {
+        let record = self.records();
+        if !record && self.dash.is_none() && !self.st.past.is_empty() {
+            self.st.past = Default::default();
+        }
+        if let Some(ms) = measure_every(self.shows(Island::meter) || record, self.dash_seen() || widget.is_some_and(Island::meter), self.game, self.looks) {
             if !self.waiting(Tick::Stats) {
                 self.after(Tick::Stats, ms);
             }
@@ -1043,7 +1052,8 @@ impl App {
                 };
                 let (disk, gpu) = (self.shows(|i| i == Island::Disk), self.shows(|i| i == Island::Gpu));
                 let dash = self.dash_seen();
-                let (disks, card) = (dash || widget == Some(Island::Disk), dash || widget == Some(Island::Gpu));
+                let curves = dash || self.records();
+                let (disks, card) = (curves || widget == Some(Island::Disk), curves || widget == Some(Island::Gpu));
                 let ask = stats::Ask {
                     disks: disks || disk,
                     disk_activity: disks || disk && self.st.cfg.bar.disk == DiskShows::Activity,
@@ -1051,7 +1061,7 @@ impl App {
                     gpu: card || gpu,
                     card: self.st.cfg.bar.card.clone(),
                     celsius: card || gpu && self.st.cfg.bar.gpu == GpuShows::Temperature,
-                    clock: dash,
+                    clock: curves,
                     tops: self.lists(self.lists_in == 0),
                     later: dash,
                     windows: self.st.wins.iter().map(|w| w.pid).collect(),
@@ -1878,8 +1888,9 @@ impl App {
                     st.lists.entry(by).or_default().set(l);
                 }
                 let dash = self.dash_seen();
-                if dash {
-                    self.st.remember(Instant::now());
+                // The first look has nothing to compare with.
+                if (dash || self.records()) && self.looks > 1 {
+                    self.st.remember(seconds(Instant::now()));
                 }
                 let st = &self.st;
                 // A curve always moves on, and a panel shows more than the bar.
@@ -4063,6 +4074,9 @@ mod tests {
         assert_eq!(measure_every(true, false, false, 30), Some(2000));
         assert_eq!(measure_every(false, true, true, 30), Some(1000));
         assert_eq!(measure_every(false, false, true, 30), None);
+        // What is only recorded is as cheap as the bar.
+        let recorded = |game| measure_every(true, false, game, 30);
+        assert_eq!((recorded(false), recorded(true)), (Some(2000), Some(5000)));
     }
     /// Such as when Win brings the bar back over a game.
     #[test]

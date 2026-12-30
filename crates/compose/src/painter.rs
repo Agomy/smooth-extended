@@ -546,11 +546,16 @@ impl<'a> Painter<'a> {
     }
     /// A smooth line through `values` (0..=1, in the order one reads), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
+        let last = values.len().saturating_sub(1).max(1) as f32;
+        self.chart_at(a, &values.iter().enumerate().map(|(i, v)| (i as f32 / last, *v)).collect::<Vec<_>>(), width, col, fill);
+    }
+    /// The same through points that say how far to the right they are, 0–1.
+    pub fn chart_at(&self, a: Rect, values: &[(f32, f32)], width: f32, col: Color, fill: bool) {
         if values.len() < 2 {
             return;
         }
-        let step = a.w / (values.len() - 1) as f32;
-        let p = |i: usize| (self.at_x(a.x + i as f32 * step), a.bottom() - values[i].clamp(0.0, 1.0) * a.h);
+        let step = a.w * (values[values.len() - 1].0 - values[0].0) / (values.len() - 1) as f32;
+        let p = |i: usize| (self.at_x(a.x + values[i].0 * a.w), a.bottom() - values[i].1.clamp(0.0, 1.0) * a.h);
         let curve = |s: &ID2D1GeometrySink| unsafe {
             if step < 3.0 {
                 // So close together nobody sees a bend, and straight lines are far less work.

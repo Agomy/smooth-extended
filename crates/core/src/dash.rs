@@ -71,9 +71,76 @@ pub fn ceiling(peak: f64, least: f64) -> f64 {
     [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0].into_iter().map(|n| n * unit).find(|n| *n >= v).unwrap_or(unit * 1024.0)
 }
 
+/// How many minutes the curves can go back.
+pub const SPANS: [u32; 3] = [5, 15, 60];
+/// Longer than this without a look, in seconds, and nothing is known of the time in between. Next to a game there is one every five.
+const BREAK: f64 = 12.0;
+
+/// The curves through what was measured in the last `span` seconds until `now`: the times are seconds, and of each point it tells how
+/// far to the right it is, 0–1. No more points than one for each of `width`: what comes together there is their average.
+pub fn strokes(points: &[(f64, f32)], now: f64, span: f64, width: f32) -> Vec<Vec<(f32, f32)>> {
+    let step = span / width.max(1.0) as f64;
+    let mut all: Vec<Vec<(f32, f32)>> = vec![];
+    let mut was: Option<f64> = None;
+    // The part of the time that the last point stands for, and of how many it is the average. These parts stay where they are while time
+    // goes on, or the whole curve would tremble.
+    let (mut part, mut n) = (0.0, 0.0);
+    for &(t, v) in points.iter().filter(|p| p.0 >= now - span) {
+        let x = (1.0 - (now - t) / span) as f32;
+        let its = (t / step).floor();
+        let whole = was.is_some_and(|w| t - w <= BREAK);
+        match all.last_mut().filter(|_| whole) {
+            // Every second has a place of its own.
+            Some(l) if step > 1.5 && its == part => {
+                n += 1.0;
+                if let Some(p) = l.last_mut() {
+                    *p = (x, p.1 + (v - p.1) / n);
+                }
+            }
+            Some(l) => {
+                l.push((x, v));
+                n = 1.0;
+            }
+            None => {
+                all.push(vec![(x, v)]);
+                n = 1.0;
+            }
+        }
+        (was, part) = (Some(t), its);
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_curve_lies_where_its_time_is() {
+        // Looked at every five seconds for a minute, then not for two minutes, then every second.
+        let mut all: Vec<_> = (0..12).map(|i| (1000.0 + i as f64 * 5.0, 0.5)).collect();
+        all.extend((0..61).map(|i| (1180.0 + i as f64, 0.2)));
+        let s = strokes(&all, 1240.0, 300.0, 600.0);
+        assert_eq!(s.iter().map(Vec::len).collect::<Vec<_>>(), [12, 61], "nothing is known of the time in between");
+        assert!((s[0][0].0 - 0.2).abs() < 1e-3 && (s[1][0].0 - 0.8).abs() < 1e-3 && s[1][60].0 == 1.0, "{s:?}");
+        assert!(strokes(&all, 1240.0, 60.0, 600.0).iter().flatten().all(|p| p.0 >= 0.0 && p.1 == 0.2), "what is older is not in it");
+        assert!(strokes(&[], 0.0, 300.0, 600.0).is_empty());
+    }
+    #[test]
+    fn an_hour_has_no_more_points_than_room_and_stays_calm() {
+        let all: Vec<_> = (0..3600).map(|i| (i as f64, if i % 2 == 0 { 0.0 } else { 1.0 })).collect();
+        let s = strokes(&all, 3599.0, 3600.0, 100.0);
+        assert!(s.len() == 1 && s[0].len() <= 101, "{}", s[0].len());
+        assert!(s[0].iter().all(|p| (p.1 - 0.5).abs() < 0.03), "the average of what comes together");
+        // One second later only the ends are different.
+        let later = strokes(&all, 3600.0, 3600.0, 100.0);
+        assert!(s[0][2..90].iter().zip(&later[0][2..90]).all(|(a, b)| a.1 == b.1));
+    }
+    #[test]
+    fn only_spans_that_can_be_chosen() {
+        let span = |minutes| crate::config::Dashboard { minutes, ..Default::default() }.span();
+        assert_eq!([0, 5, 15, 60, 9999].map(span), [5, 5, 15, 60, 60]);
+    }
 
     #[test]
     fn panels_neither_meet_nor_leave_the_screen() {

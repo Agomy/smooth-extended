@@ -621,11 +621,17 @@ impl List {
 
 /// Everything the dashboard draws curves of, at one time.
 pub struct Moment {
-    pub at: Instant,
+    /// In seconds, see `seconds`.
+    pub at: f64,
     pub stats: os::stats::Stats,
 }
-/// How many of them are kept: one a second, so five minutes.
-pub const MOMENTS: usize = 300;
+/// How long they are kept, in seconds, whatever the curves show now: another span has its past at once.
+pub const KEPT: f64 = smooth_core::dash::SPANS[smooth_core::dash::SPANS.len() - 1] as f64 * 60.0;
+/// The seconds since this was asked for the first time.
+pub fn seconds(at: Instant) -> f64 {
+    static FIRST: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+    at.saturating_duration_since(*FIRST).as_secs_f64()
+}
 
 pub struct State {
     pub cfg: Config,
@@ -731,7 +737,7 @@ pub struct State {
     pub adapters: Vec<os::stats::Adapter>,
     /// The programs that take the most of something, for the panels that are open.
     pub lists: HashMap<os::stats::By, List>,
-    /// The last minutes, while the dashboard is open.
+    /// The last hour, while the dashboard is open or if it is to be recorded.
     pub past: VecDeque<Moment>,
     /// The name of the processor, once somebody has asked for it.
     pub processor: String,
@@ -1315,13 +1321,15 @@ impl State {
     pub fn list(&self, by: os::stats::By) -> &[os::stats::Process] {
         self.lists.get(&by).map_or(&[], |l| &l.programs)
     }
-    /// One more moment for the dashboard. After a pause the curves begin anew, as they have one point for each second.
-    pub fn remember(&mut self, now: Instant) {
-        if self.past.back().is_some_and(|m| now.saturating_duration_since(m.at) > Duration::from_secs(5)) {
-            self.past.clear();
-        }
-        self.past.push_back(Moment { at: now, stats: self.stats.clone() });
-        while self.past.len() > MOMENTS {
+    /// One more moment for the dashboard.
+    pub fn remember(&mut self, now: f64) {
+        let mut stats = self.stats.clone();
+        // No curve needs a name, and there are thousands of them.
+        stats.adapter = String::new();
+        stats.disks.iter_mut().for_each(|d| d.label = String::new());
+        stats.gpus.iter_mut().for_each(|g| g.name = String::new());
+        self.past.push_back(Moment { at: now, stats });
+        while self.past.front().is_some_and(|m| m.at < now - KEPT) {
             self.past.pop_front();
         }
     }

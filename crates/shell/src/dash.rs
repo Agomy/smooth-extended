@@ -208,7 +208,6 @@ impl App {
     }
     pub fn close_dash(&mut self) {
         self.dash = None;
-        self.st.past = Default::default();
         self.st.lists.clear();
         self.set(|c| c.dashboard.open = false);
         self.later(crate::app::Tick::Trim, 5000);

@@ -1106,6 +1106,16 @@ pub struct Dashboard {
     pub screen: String,
     /// Open it again at the next start if it was open.
     pub again: bool,
+    /// Keep what its curves need while it is closed or covered, too.
+    pub record: bool,
+    /// How many minutes the curves go back: one of `dash::SPANS`, see `Dashboard::span`.
+    pub minutes: u32,
+}
+impl Dashboard {
+    /// The nearest there is to what is written down; the first if there is nothing.
+    pub fn span(&self) -> u32 {
+        crate::dash::SPANS.into_iter().min_by_key(|m| m.abs_diff(self.minutes)).unwrap_or(crate::dash::SPANS[0])
+    }
 }
 
 /// The devices with a battery of their own.

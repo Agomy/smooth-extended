@@ -5,6 +5,12 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.1+4
 
+### Added
+
+- The curves of the dashboard go back 5, 15 or 60 minutes, chosen at its top right. What was not measured in between stays a gap.
+- "Record for the dashboard all the time" in the general settings: its curves are there as soon as it opens, also from the time of a game that
+  covered it. Off unless you want it, and kept in memory only.
+
 ### Changed
 
 - What an app counts, such as unread messages, now glows around its icon in the colour of the app, with nothing on the icon itself: one notch for
