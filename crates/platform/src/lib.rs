@@ -42,6 +42,7 @@ pub mod stats;
 pub mod taskbar;
 pub mod tone;
 mod traffic;
+pub mod trash;
 pub mod tray;
 pub mod util;
 pub mod vault;

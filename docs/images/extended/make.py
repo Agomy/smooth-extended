@@ -4,6 +4,7 @@
         smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory widget-network widget-gear settings-bar-screen menu-end deck quick start pill-music $([ $t = light ] && echo light) accent=#8c7bff scale=2
     done
     smooth --render dash out/pics/dash.png accent=#8c7bff scale=2
+    smooth --render space out/pics/space.png scale=1
     python docs/images/extended/make.py out/pics docs/images/extended
 """
 import json,sys,numpy as np
@@ -84,3 +85,4 @@ a.bar(1040,'pill-music'); a.save('overview.jpg')
 a=Scene('dark',1420,700,night(1420,700)); g=a.j['widget-gear']['at']; t=a.j['settings-bar-screen']['at']
 gap=(1420-g[2]-t[2])/3; a.put('widget-gear',gap,(700-g[3])/2); a.put('settings-bar-screen',2*gap+g[2],(700-t[3])/2); a.save('own.jpg')
 Image.open(f'{P}/dash.png').convert('RGB').save(f'{OUT}/dashboard.jpg',quality=88,optimize=True)
+Image.open(f'{P}/space.png').convert('RGB').save(f'{OUT}/space.jpg',quality=88,optimize=True)

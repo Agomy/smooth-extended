@@ -50,6 +50,8 @@ pub enum What {
     Widget(Island),
     /// A part of the dashboard.
     Dash(Island),
+    /// A part of the page about what takes up the space on the drives.
+    Space(crate::views::space::Part),
     Weather,
     /// The windows of one app.
     Windows(String),
@@ -192,6 +194,8 @@ pub enum Field {
     Find,
     /// The answer to a notification.
     Reply,
+    /// The search in the largest files.
+    Files,
 }
 
 #[derive(Clone, Debug, PartialEq)]

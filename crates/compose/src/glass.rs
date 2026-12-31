@@ -71,6 +71,10 @@ impl GlassStyle {
         let drop = (reach * 0.18).round();
         Ok(GlassStyle { backdrop, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop), glow: Default::default(), round, scale })
     }
+    /// The same for glass with other corners, whose shadow falls straight down.
+    pub fn rounder(&self, gfx: &Rc<Gfx>, shadow: (f32, f32)) -> Result<GlassStyle> {
+        GlassStyle::new(gfx, self.backdrop.clone(), self.scale, shadow, (0.0, 1.0))
+    }
 }
 
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {

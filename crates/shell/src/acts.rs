@@ -454,7 +454,7 @@ impl App {
             }
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::Answer(does) => self.answer(does, at),
-            Act::Space(does) => self.space(does),
+            Act::Space(does) => self.space(does, at.monitor),
             Act::NotesDismiss(ids) => ids.into_iter().for_each(|id| self.dismiss(id)),
             Act::Unfold(from) => {
                 self.st.unfolded = Some(from).filter(|f| self.st.unfolded.as_ref() != Some(f));
@@ -1017,7 +1017,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips | Field::Find => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Find | Field::Files => {}
             Field::FolderName => self.set_field(None),
             Field::Reply => self.send_reply(self.keyboard()),
             Field::Todo | Field::Agenda => {

@@ -1,6 +1,5 @@
 //! The panels that open above the smaller islands.
 use super::bar::*;
-use crate::space::Here;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::{Color, Palette};
@@ -65,7 +64,6 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
                 let list = if st.stats.net_programs { 12.0 + LIST_HEAD + (TOP + 1) as f32 * ROW } else { 0.0 };
                 (340.0, (PAD * 2.0 + 30.0 + 150.0 + 66.0 + list).min(max))
             }
-            Island::Disk if st.space.on(Here::Panel).is_some() => (super::space::PANEL.0, super::space::PANEL.1.min(max)),
             Island::Disk => (366.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * DISK + 52.0 + LIST_HEAD + TOP as f32 * ROW + NOTE).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Gear => {
@@ -185,9 +183,6 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
         }
         Island::Disk => {
-            if let Some(s) = st.space.on(Here::Panel) {
-                return super::space::draw(ui, s, Here::Panel, a);
-            }
             meter_title(ui, &mut a, tr("Disks"), "");
             a.cut_top(4.0);
             for d in &st.stats.disks {
@@ -195,7 +190,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
                 ui.spot(r, &d.name(), 16.0, Act::Url(format!("{}:\\", d.letter)));
-                disk(ui, &mut q, d, Here::Panel);
+                disk(ui, &mut q, d);
                 q.cut_top(10.0);
                 for (r, (l, v, col)) in q.cut_top(20.0).columns(2, 10.0).into_iter().zip([(tr("Read"), d.read, c.accent), (tr("Write"), d.written, c.second())]) {
                     flow(ui, r, l, v, col);
@@ -259,9 +254,9 @@ fn more_apps(ui: &mut Ui) {
 }
 
 /// The name of a disk, how much of it is free, and how full it is.
-pub fn disk(ui: &mut Ui, a: &mut Rect, d: &Disk, here: Here) {
+pub fn disk(ui: &mut Ui, a: &mut Rect, d: &Disk) {
     let mut t = a.cut_top(20.0);
-    t.cut_right(super::space::button(ui, t, d, here));
+    t.cut_right(super::space::button(ui, t, d));
     let says = format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free)));
     ui.right(&says, t.cut_right(ui.p.measure(&says, 12.0, 400) + 6.0), 12.0, 400, ui.c.dim);
     ui.text(&d.name(), t, 13.0, 600, ui.c.text);
@@ -984,9 +979,6 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
 }
 
 pub fn body(ui: &mut Ui, w: &What) {
-    if *w == What::Widget(Island::Disk) {
-        return super::space::body(ui, Here::Panel);
-    }
     let st = ui.st;
     let mut a = ui.p.area();
     if *w == What::Widget(Island::Ai) {

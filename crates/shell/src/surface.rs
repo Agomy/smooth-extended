@@ -550,6 +550,17 @@ impl Page {
                 if swap {
                     b.scroll = 0.0;
                     fade(&b.clip, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                    // Only what does not scroll: elsewhere the point would move.
+                    let zoom = self.out.zoom.zip(cx.motion.follow()).filter(|_| b.limit() == 0.0);
+                    if let Some(((x, y, from), on)) = zoom {
+                        let on = Some(Spring::new(on.omega, 1.0));
+                        for (v, a, z) in [(Some(&b), Some(from), 1.0), (was.as_ref().filter(|o| o.limit() == 0.0), None, 1.0 / from)] {
+                            if let Some(v) = v.map(|v| &v.scroller) {
+                                v.SetCenterPoint(Vector3 { X: x * cx.scale, Y: y * cx.scale, Z: 0.0 })?;
+                                scale(v, a, z, on, Duration::ZERO)?;
+                            }
+                        }
+                    }
                     if let Some(old) = was {
                         self.retire(cx, old)?;
                     }
@@ -1346,7 +1357,7 @@ impl Surface {
             let left = was.leave(out);
             self.old.push((was, Instant::now() + out));
             entered.and(left)?;
-        } else if sized || other || dirty & views::space::topics(cx.st, what) != 0 {
+        } else if sized || other || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;

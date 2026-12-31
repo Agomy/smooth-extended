@@ -1341,7 +1341,10 @@ impl App {
 
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
-        match self.panel()? {
+        let Some(panel) = self.panel() else {
+            return (self.room.is_some() && self.st.space.tab == crate::space::Tab::Files).then_some(Field::Files);
+        };
+        match panel {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
@@ -1362,6 +1365,8 @@ impl App {
         }
         if let Some((n, _)) = self.front() {
             win::cancel_ime(self.screens[n].input);
+        } else if let Some(r) = &self.room {
+            win::cancel_ime(r.win);
         }
     }
     pub fn set_field(&mut self, f: Option<Field>) {
@@ -1380,10 +1385,14 @@ impl App {
         self.dirty |= topic::EDIT;
     }
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
+        let Some(at) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
+        self.caret_at(at, f, x, select);
+    }
+    /// The same for a text that begins there, in letters of that size.
+    pub fn caret_at(&mut self, (r, size): (Rect, f32), f: Field, x: f32, select: bool) {
         if self.composing() {
             self.cancel_ime();
         }
-        let Some((r, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.offset(s.rect.x, 0.0), q))) else { return };
         let sh = self.gfx.shared.clone();
         let masked = self.st.masked(f);
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
@@ -1499,6 +1508,10 @@ impl App {
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
+            Field::Files => {
+                self.read_space();
+                self.dirty |= topic::VIEW;
+            }
             _ => {}
         }
     }
@@ -1521,7 +1534,7 @@ impl App {
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.shown.panel.is_none() && self.shown.menu.is_none() {
-            return;
+            return self.room_key(k, ctrl, shift);
         }
         let menu = self.shown.menu.is_some();
         let letters = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Letters));
@@ -1607,6 +1620,30 @@ impl App {
             VK_DOWN => self.go(0.0, 1.0),
             _ => {}
         }
+    }
+    /// The page about the drives has the keyboard.
+    fn room_key(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) {
+        use crate::space::SpaceKey::*;
+        if self.room.is_none() {
+            return;
+        }
+        let ahead = self.ahead(k);
+        let key = match k {
+            VK_ESCAPE => Leave,
+            VK_UP => Next(-1),
+            VK_DOWN => Next(1),
+            _ if self.st.field.is_some() => {
+                if self.edit_key(Field::Files, k, ctrl, shift) {
+                    self.edited(Field::Files);
+                }
+                return;
+            }
+            VK_LEFT | VK_RIGHT => Open(ahead == VK_RIGHT),
+            VK_RETURN => Into,
+            VK_DELETE => Throw,
+            _ => return,
+        };
+        self.space_key(key);
     }
     /// The arrow that means the same in a row that begins at the right.
     pub fn ahead(&self, k: VIRTUAL_KEY) -> VIRTUAL_KEY {
@@ -1845,6 +1882,8 @@ impl App {
                     let r = crate::surface::px(r, s.scale);
                     win::caret(s.input, r.x as i32 - s.input_bounds.0, r.y as i32 - s.input_bounds.1, r.h as i32);
                 }
+            } else if let Some((r, c)) = self.room.as_ref().and_then(|r| Some((r.win, r.caret()?))) {
+                win::caret(r, c.x as i32, c.y as i32, c.h as i32);
             }
         }
     }

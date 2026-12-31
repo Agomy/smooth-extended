@@ -3,19 +3,24 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
 /// How many of the largest files are kept.
-pub const LARGEST: usize = 100;
+pub const LARGEST: usize = 2000;
 /// Beyond this a number of a file is none of NTFS, which counts them from the start of its table.
 const RECORDS: u64 = 1 << 28;
 /// In front of a tree in a file. Another number for another order.
-const MARK: &[u8] = b"Smooth space 1\n";
+const MARK: &[u8] = b"Smooth space 2\n";
 
 /// A drive has hundreds of thousands of folders, so each is small and all names are in one text.
 struct Folder {
     parent: u32,
     name: (u32, u16),
-    /// The files that are directly in it, and everything below it.
+    /// Those in it: they come one after the other.
+    first: u32,
+    within: u32,
+    /// The files that are directly in it, and everything below it: how much, and how many.
     own: u64,
     all: u64,
+    own_files: u32,
+    all_files: u32,
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct File {
@@ -46,7 +51,7 @@ impl Tree {
     fn push(&mut self, parent: u32, name: &str) -> u32 {
         let from = self.names.len() as u32;
         self.names.push_str(name);
-        self.folders.push(Folder { parent, name: (from, name.len() as u16), own: 0, all: 0 });
+        self.folders.push(Folder { parent, name: (from, name.len() as u16), first: 0, within: 0, own: 0, all: 0, own_files: 0, all_files: 0 });
         self.folders.len() as u32 - 1
     }
     /// What was found in a folder. The numbers of the folders in it count up from the one that is returned.
@@ -55,14 +60,70 @@ impl Tree {
         for name in folders {
             self.push(at, name);
         }
-        self.files += files;
-        self.folders[at as usize].own += own;
-        let mut up = Some(at);
-        while let Some(i) = up {
-            self.folders[i as usize].all += own;
-            up = self.above(i);
+        let n = self.folders.len() as u32 - first;
+        if n > 0 {
+            (self.folders[at as usize].first, self.folders[at as usize].within) = (first, n);
         }
+        self.add(at, own, files as u32);
         first
+    }
+    fn add(&mut self, at: u32, own: u64, files: u32) {
+        self.files += files as u64;
+        let f = &mut self.folders[at as usize];
+        f.own += own;
+        f.own_files += files;
+        for i in self.way(at) {
+            let f = &mut self.folders[i as usize];
+            f.all += own;
+            f.all_files += files;
+        }
+    }
+    fn take(&mut self, at: u32, bytes: u64, files: u32) {
+        self.files = self.files.saturating_sub(files as u64);
+        for i in self.way(at) {
+            let f = &mut self.folders[i as usize];
+            f.all = f.all.saturating_sub(bytes);
+            f.all_files = f.all_files.saturating_sub(files);
+        }
+    }
+    /// Whether one folder is the other, or somewhere below it.
+    pub fn below(&self, at: u32, top: u32) -> bool {
+        std::iter::successors(Some(at), |i| self.above(*i)).any(|i| i == top)
+    }
+    /// This folder has gone into the recycle bin, which is on the same drive: nothing is free yet.
+    pub fn throw_folder(&mut self, at: u32) {
+        let (bytes, files) = (self.folders[at as usize].all, self.folders[at as usize].all_files);
+        self.take(at, bytes, files);
+        // Every folder comes after the one it is in.
+        let mut gone = vec![false; self.folders.len()];
+        gone[at as usize] = true;
+        for i in at as usize..self.folders.len() {
+            gone[i] |= i > 0 && gone[self.folders[i].parent as usize];
+            if gone[i] {
+                let f = &mut self.folders[i];
+                (f.own, f.all, f.own_files, f.all_files) = (0, 0, 0, 0);
+            }
+        }
+        self.largest.retain(|f| !gone[f.0.at as usize]);
+        self.drop_from(bytes, files);
+    }
+    /// The same for a file.
+    pub fn throw_file(&mut self, at: u32, name: &str, bytes: u64) {
+        let f = &mut self.folders[at as usize];
+        (f.own, f.own_files) = (f.own.saturating_sub(bytes), f.own_files.saturating_sub(1));
+        self.take(at, bytes, 1);
+        self.largest.retain(|f| f.0.at != at || f.0.name != name);
+        self.drop_from(bytes, 1);
+    }
+    fn drop_from(&mut self, bytes: u64, files: u32) {
+        let bin = self.kids(0).find(|i| self.name(*i).eq_ignore_ascii_case("$Recycle.Bin"));
+        if let Some(bin) = bin {
+            self.add(bin, bytes, files);
+        }
+    }
+    fn kids(&self, at: u32) -> std::ops::Range<u32> {
+        let f = &self.folders[at as usize];
+        f.first..f.first + f.within
     }
     /// How large a file has to be to be one of the largest.
     pub fn least(&self) -> u64 {
@@ -87,7 +148,7 @@ impl Tree {
     }
     /// The folders in this one that have something in them, the largest first.
     pub fn within(&self, at: u32) -> Vec<(u32, u64)> {
-        let mut all: Vec<_> = (1..).zip(self.folders.iter().skip(1)).filter(|(_, f)| f.parent == at && f.all > 0).map(|(i, f)| (i, f.all)).collect();
+        let mut all: Vec<_> = self.kids(at).map(|i| (i, self.folders[i as usize].all)).filter(|f| f.1 > 0).collect();
         all.sort_by_key(|(i, all)| (Reverse(*all), *i));
         all
     }
@@ -98,6 +159,11 @@ impl Tree {
     pub fn bytes(&self, at: u32) -> (u64, u64) {
         let f = &self.folders[at as usize];
         (f.all, f.own)
+    }
+    /// How many files that are.
+    pub fn count(&self, at: u32) -> (u32, u32) {
+        let f = &self.folders[at as usize];
+        (f.all_files, f.own_files)
     }
     fn name(&self, at: u32) -> &str {
         let (from, len) = self.folders[at as usize].name;
@@ -126,7 +192,7 @@ impl Tree {
     pub fn find(&self, names: &[String]) -> (u32, bool) {
         let mut at = 0;
         for name in names {
-            match (1..self.folders.len() as u32).find(|i| self.folders[*i as usize].parent == at && self.name(*i) == name) {
+            match self.kids(at).find(|i| self.name(*i) == name) {
                 Some(i) => at = i,
                 None => return (at, false),
             }
@@ -139,11 +205,10 @@ impl Tree {
     }
     /// All of it, to be read again by `from_bytes`. `serial`: the number of the drive, as another one may get its letter.
     pub fn to_bytes(&self, serial: u32, at: i64) -> Vec<u8> {
-        let mut b = Vec::with_capacity(MARK.len() + self.names.len() + self.folders.len() * 14 + 16384);
+        let mut b = Vec::with_capacity(MARK.len() + self.names.len() + self.folders.len() * 18 + 16384);
         b.extend_from_slice(MARK);
         b.extend_from_slice(&serial.to_le_bytes());
         b.extend_from_slice(&at.to_le_bytes());
-        b.extend_from_slice(&self.files.to_le_bytes());
         let text = |b: &mut Vec<u8>, s: &str| {
             b.extend_from_slice(&(s.len() as u16).to_le_bytes());
             b.extend_from_slice(s.as_bytes());
@@ -152,6 +217,7 @@ impl Tree {
         for (i, f) in self.folders.iter().enumerate() {
             b.extend_from_slice(&f.parent.to_le_bytes());
             b.extend_from_slice(&f.own.to_le_bytes());
+            b.extend_from_slice(&f.own_files.to_le_bytes());
             text(&mut b, self.name(i as u32));
         }
         b.extend_from_slice(&(self.called.len() as u32).to_le_bytes());
@@ -175,21 +241,35 @@ impl Tree {
             return None;
         }
         let at = r.u64()? as i64;
-        let mut t = Tree { folders: vec![], names: String::new(), called: HashMap::new(), largest: BinaryHeap::new(), files: r.u64()? };
+        let mut t = Tree { folders: vec![], names: String::new(), called: HashMap::new(), largest: BinaryHeap::new(), files: 0 };
         for i in 0..r.u32()? {
-            let (parent, own) = (r.u32()?, r.u64()?);
+            let (parent, own, files) = (r.u32()?, r.u64()?, r.u32()?);
             // Every folder comes after the one it is in.
             if parent >= i.max(1) {
                 return None;
             }
             t.push(parent, r.text()?);
             let f = t.folders.last_mut()?;
-            (f.own, f.all) = (own, own);
+            (f.own, f.all, f.own_files, f.all_files) = (own, own, files, files);
+            if i > 0 {
+                let above = &mut t.folders[parent as usize];
+                if above.within == 0 {
+                    above.first = i;
+                }
+                // They come one after the other.
+                if above.first + above.within != i {
+                    return None;
+                }
+                above.within += 1;
+            }
         }
         for i in (1..t.folders.len()).rev() {
-            let (parent, all) = (t.folders[i].parent as usize, t.folders[i].all);
-            t.folders[parent].all = t.folders[parent].all.checked_add(all)?;
+            let (parent, all, files) = (t.folders[i].parent as usize, t.folders[i].all, t.folders[i].all_files);
+            let above = &mut t.folders[parent];
+            above.all = above.all.checked_add(all)?;
+            above.all_files = above.all_files.checked_add(files)?;
         }
+        t.files = t.folders.first()?.all_files as u64;
         let known = |i: u32| ((i as usize) < t.folders.len()).then_some(i);
         let (mut called, mut largest) = (HashMap::new(), vec![]);
         for _ in 0..r.u32()? {
@@ -226,6 +306,36 @@ impl<'a> Reader<'a> {
     fn text(&mut self) -> Option<&'a str> {
         let n = u16::from_le_bytes(self.take(2)?.try_into().ok()?);
         std::str::from_utf8(self.take(n as usize)?).ok()
+    }
+}
+
+/// What sort of file it is, as far as its name and place say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Video,
+    Game,
+    Archive,
+    /// Of a disk, a CD or a virtual machine.
+    Image,
+    Other,
+}
+impl Kind {
+    pub const ALL: [Kind; 5] = [Kind::Video, Kind::Game, Kind::Archive, Kind::Image, Kind::Other];
+    pub fn of(path: &str) -> Kind {
+        let path = path.to_lowercase();
+        let name = path.rsplit('\\').next().unwrap_or_default();
+        let end = name.rsplit_once('.').map_or("", |e| e.1);
+        // Where games are, their films and archives belong to them.
+        const GAMES: [&str; 6] = [r"\steamapps\common\", r"\games\", r"\epic games\", r"\xboxgames\", r"\gog galaxy\games\", r"\riot games\"];
+        if GAMES.iter().any(|g| path.contains(g)) || matches!(end, "pak" | "ucas" | "vpk" | "bsa" | "ba2" | "rpf") {
+            return Kind::Game;
+        }
+        match end {
+            "mp4" | "mkv" | "mov" | "avi" | "webm" | "wmv" | "m4v" | "mpg" | "mpeg" | "m2ts" | "mts" | "flv" => Kind::Video,
+            "zip" | "7z" | "rar" | "gz" | "tgz" | "tar" | "xz" | "bz2" | "zst" | "cab" => Kind::Archive,
+            "iso" | "img" | "vhd" | "vhdx" | "avhdx" | "vmdk" | "vdi" | "qcow2" | "wim" | "esd" => Kind::Image,
+            _ => Kind::Other,
+        }
     }
 }
 
@@ -293,6 +403,31 @@ mod tests {
             let _ = Tree::from_bytes(&b, 77);
         }
         assert_eq!((r.find(&r.names(deep)), r.find(&["Users".into(), "gone".into()])), ((deep, true), (a, false)));
+    }
+    #[test]
+    fn what_went_into_the_bin_is_there_and_nowhere_else() {
+        let mut t = Tree::new("C:");
+        let a = t.fill(0, ["Users", "$Recycle.Bin"].into_iter(), 5, 1);
+        let deep = t.fill(a, ["Old", "New"].into_iter(), 7, 2);
+        let deeper = t.fill(deep, ["Within"].into_iter(), 100, 3);
+        t.fill(deeper, [].into_iter(), 30, 1);
+        t.offer(File { bytes: 30, at: deeper, name: "x".into(), written: 0 });
+        t.offer(File { bytes: 4, at: a, name: "y".into(), written: 0 });
+        assert_eq!((t.count(0), t.count(deep)), ((7, 1), (4, 3)));
+        assert!(t.below(deeper, a) && t.below(a, a) && !t.below(a, deeper));
+        t.throw_folder(deep);
+        assert_eq!((t.bytes(0), t.bytes(a), t.bytes(a + 1), t.files), ((142, 5), (7, 7), (130, 130), 7), "as much as before is taken");
+        assert_eq!((t.within(a), t.largest().len(), t.count(a + 1)), (vec![], 1, (4, 4)));
+        t.throw_file(a, "y", 4);
+        assert_eq!((t.bytes(a), t.count(a), t.bytes(a + 1).0, t.largest().len()), ((3, 3), (1, 1), 134, 0));
+        let again = Tree::from_bytes(&t.to_bytes(1, 1), 1).unwrap().0;
+        assert_eq!((again.bytes(0), again.count(0), again.within(0)), (t.bytes(0), t.count(0), t.within(0)));
+    }
+    #[test]
+    fn a_name_says_what_it_is() {
+        let of = |p: &str| Kind::of(p);
+        assert_eq!([of(r"C:\a\Film.MKV"), of(r"C:\b.zip"), of(r"C:\c.iso"), of(r"C:\d"), of(r"C:\.zip\e")], [Kind::Video, Kind::Archive, Kind::Image, Kind::Other, Kind::Other]);
+        assert_eq!([of(r"D:\Steam\steamapps\common\X\intro.mp4"), of(r"C:\Games\y.zip"), of(r"C:\z.pak")], [Kind::Game; 3]);
     }
     #[test]
     fn only_the_largest_files_are_kept() {

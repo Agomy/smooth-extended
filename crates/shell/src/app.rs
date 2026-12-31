@@ -306,6 +306,8 @@ pub struct App {
     pub to: Services,
     pub screens: Vec<Overlay>,
     pub dash: Option<crate::dash::Dash>,
+    /// The page about what takes up the space on the drives. It fills a screen as well.
+    pub room: Option<crate::dash::Dash>,
     /// Something in full screen lies on top of it.
     pub dash_below: bool,
     /// In how many looks the lists of programs for the dashboard are due.
@@ -536,6 +538,7 @@ impl App {
             to,
             screens: vec![],
             dash: None,
+            room: None,
             dash_below: false,
             lists_in: 0,
             shown: Shown::default(),
@@ -1921,6 +1924,7 @@ impl App {
             }
             Msg::Answered(id, ok) => self.answered(id, ok),
             Msg::Space(from, news) => self.on_space(from, news),
+            Msg::Full(all) => self.on_drives(all),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {
@@ -2236,7 +2240,7 @@ impl App {
         let n = if glass || self.st.cfg.bar.zone(Island::Wallpaper).is_some() { self.screens.len() } else { 1 };
         let mut v: Vec<_> = self.screens.iter().take(n).map(|s| (&s.m, glass)).collect();
         // The dashboard always lies on it.
-        if let Some(d) = &self.dash {
+        for d in self.dash.iter().chain(&self.room) {
             match v.iter_mut().find(|v| v.0.id == d.m.id) {
                 Some(v) => v.1 = true,
                 None => v.push((&d.m, true)),
@@ -2345,6 +2349,7 @@ impl App {
         self.wallpaper();
         self.look_around();
         self.restore_dash();
+        self.restore_room();
     }
 
     /// The words that go with what is playing, as far as they are known. Who skips through a list wants none of them, so
@@ -3062,7 +3067,6 @@ impl App {
                     self.st.lists.clear();
                 }
                 self.lists_in = 0;
-                self.st.space.show(crate::space::Here::Panel, false);
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
@@ -3903,6 +3907,9 @@ impl App {
             // The bar takes another part of the screen.
             self.later(Tick::Dash, 300);
         }
+        if moved {
+            self.close_room();
+        }
         if was.bar.adapter != now.bar.adapter {
             self.st.traffic.clear();
             self.later(Tick::Stats, 0);
@@ -4025,7 +4032,7 @@ impl App {
         smooth_platform::indicator::stop();
         self.tray_hover.end();
         self.screens.clear();
-        self.dash = None;
+        (self.dash, self.room) = (None, None);
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));
             self.rooms.clone().follow_soon();

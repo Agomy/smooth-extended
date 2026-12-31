@@ -89,6 +89,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Menu(_) => tr("Menu").into(),
         What::Tip(t) => t.clone(),
         What::Note | What::Answer(_) => tr("Notifications").into(),
+        What::Space(_) => tr("Disk space").into(),
         What::Island(i) | What::Widget(i) | What::Dash(i) => settings::island_name(*i).into(),
     }
 }
@@ -116,6 +117,9 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Gear) | What::Widget(I::Gear) | What::Dash(I::Gear) => GEAR,
         What::Widget(_) => VIEW,
         What::Dash(_) => STATS | ICONS,
+        // How far the search has got says only the head.
+        What::Space(space::Part::Head) => DISKS | VIEW,
+        What::Space(_) => VIEW | ICONS | EDIT,
         What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
         What::Player => MEDIA | SOUND | ICONS | VIEW,
         What::Start | What::StartFolder(_) => SEARCH | ICONS | APPS | EDIT | VIEW,
@@ -203,7 +207,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Settings(_) if settings::finding(st) => ("settings".into(), "find".into()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         What::Tip(_) => ("tip".into(), String::new()),
-        What::Dash(I::Disk) | What::Widget(I::Disk) => space::key(st, w),
+        What::Space(p) => space::key(st, *p),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -218,6 +222,8 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
             let r = smooth_core::dash::arrange(1888.0, 1118.0, true)[n];
             (r.w, r.h)
         }),
+        // These get their places all together.
+        What::Space(_) => (0.0, 0.0),
         What::Home => home::size(st, ctx),
         What::Player => home::player_size(st),
         What::Calendar => home::month_size(st, ctx),
@@ -256,7 +262,11 @@ pub fn radius(st: &State, what: &What, (w, h): (f32, f32)) -> f32 {
         What::Menu(_) | What::Widget(smooth_core::config::Island::Tray) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
-        What::Widget(_) | What::Dash(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note | What::Answer(_) => 24.0,
+        What::Space(space::Part::Drive(_) | space::Part::Head | space::Part::Does) => {
+            // A full half circle at both ends leaves a hair between its two quarters.
+            space::ROUND.min(h / 2.0 - 1.0)
+        }
+        What::Widget(_) | What::Dash(_) | What::Space(_) | What::Weather | What::Calendar | What::Windows(_) | What::Note | What::Answer(_) => 24.0,
         _ => 28.0,
     };
     round * st.cfg.look.corners / 100.0
@@ -273,6 +283,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Dash(i) => dash::draw(ui, *i),
+        What::Space(p) => space::draw(ui, *p),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
         What::Calendar => home::month(ui),
@@ -314,7 +325,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
         What::Menu(m) => menu::body(ui, m),
-        What::Dash(_) => dash::body(ui, w),
+        What::Space(p) => space::body(ui, *p),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}
     }

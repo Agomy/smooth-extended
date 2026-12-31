@@ -1,8 +1,7 @@
 //! The dashboard: everything that is measured, side by side, with its last minutes.
 use super::bar::*;
-use super::space;
 use super::widgets::{access_note, days, disk, drain, flow, lasts, parts_bar, room, title, top, LISTED, PAD};
-use crate::space::Here;
+use crate::space::Do;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
@@ -177,9 +176,6 @@ pub fn draw(ui: &mut Ui, i: Island) {
             top(ui, a, By::Memory, room(a.h, By::Memory, LISTED));
         }
         Island::Disk => {
-            if let Some(s) = st.space.on(Here::Dash) {
-                return space::draw(ui, s, Here::Dash, a);
-            }
             title(ui, &mut a, tr("Disks"), "");
             let mut side = a.cut_right((a.w * 0.34).clamp(250.0, 330.0));
             a.cut_right(16.0);
@@ -235,12 +231,6 @@ pub fn draw(ui: &mut Ui, i: Island) {
     }
 }
 
-pub fn body(ui: &mut Ui, w: &What) {
-    if matches!(w, What::Dash(Island::Disk)) {
-        space::body(ui, Here::Dash);
-    }
-}
-
 fn ghz(v: f32) -> String {
     let s = format!("{v:.2} GHz");
     if smooth_core::i18n::decimal_comma() {
@@ -254,7 +244,8 @@ fn drive(ui: &mut Ui, r: Rect, d: &Disk) {
     let c = ui.c;
     ui.card(r);
     let mut q = r.inset(14.0, 10.0);
-    disk(ui, &mut q, d, Here::Dash);
+    ui.spot(r, &d.name(), 16.0, Act::Space(Do::Open(Some(d.letter)))).detail = tr("What takes up the space?").into();
+    disk(ui, &mut q, d);
     q.cut_top(8.0);
     for (r, (l, v, col)) in q.cut_top(20.0).columns(2, 10.0).into_iter().zip([(tr("Read"), d.read, c.accent), (tr("Write"), d.written, c.second())]) {
         flow(ui, r, l, v, col);

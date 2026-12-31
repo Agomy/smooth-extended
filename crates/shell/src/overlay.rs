@@ -239,6 +239,14 @@ pub fn glass(gfx: &Rc<Gfx>, st: &State, (scale, edge): (f32, Edge), solid: bool,
     GlassStyle::new(gfx, backdrop, scale, shadow(st), edge.inward(-1.0))
 }
 
+/// The same for pieces with corners of this radius.
+pub fn rounder(gfx: &Rc<Gfx>, st: &State, style: &GlassStyle, radius: f32) -> Result<GlassStyle> {
+    let (strength, round) = shadow(st);
+    // The light along the edge is made for this.
+    const USUAL: f32 = 23.0;
+    style.rounder(gfx, (strength, round * radius / USUAL))
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,

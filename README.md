@@ -54,9 +54,10 @@ icon itself stays free, and the number is there when you point at it.
   faster, even while the processor as a whole looks bored.
 - **Memory:** a bar shows in colours which programs take it.
 - **Disks and network:** the panels show how fast each drive reads and writes, and the programs that move the most data.
-- **What takes up the space?** One click at a drive lists its largest folders, folder by folder, and its 100 largest files. It needs no rights of an
-  administrator, looks only when you ask, and deletes nothing: from each line it is one click to the Explorer. The last result
-  is there at once the next time, while a new one is on its way.
+- **What takes up the space?** One click at a drive opens a page of its own: the folders as a list and as glass tiles as large as what is in them, and
+  its 2000 largest files, by kind, age or name. It needs no rights of an administrator and looks only when you ask. The last result is there at once
+  the next time, while a new one is on its way. What you do not need goes to the Recycle Bin, after a question, never away for good,
+  and what Windows or a program needs stays.
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
 - **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. The panel
   has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
@@ -66,6 +67,8 @@ icon itself stays free, and the number is there when you point at it.
 - **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
 
 ![The dashboard: every thread of the processor, the graphics card, memory, disks, network and the batteries of devices](docs/images/extended/dashboard.jpg)
+
+![What takes up the space: the folders of a drive as a list and as glass tiles](docs/images/extended/space.jpg)
 
 ![The batteries of three devices over seven days, and the settings of the bar for one screen alone](docs/images/extended/own.jpg)
 

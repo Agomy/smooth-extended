@@ -221,6 +221,15 @@ The last result of each drive stays in `space-C.bin`, about 13 MB for 280,000 fo
 at once while the drive is searched anew, unless it is younger than five minutes. The newer one opens at the same folder, found by its names, as numbers
 change. The serial number of the drive is in the file, so another one with the same letter does not get it. Uninstalling removes the files.
 
+The page is a window like the dashboard's (`shell/dash.rs`), filled by `views/space.rs`. `core/tiles.rs` says where its parts are and lays out the tiles, four
+folders deep. One with hardly more than another folder in it does not count, or a drive full of games would show nothing but the way to them. Going into a
+folder lets its tile grow to the whole picture, and out of it the other way round; after that nothing moves. Without transparency, in high contrast and
+while power is saved there is no light around anything.
+
+`platform/trash.rs` moves to the Recycle Bin and does nothing else. `may_go` keeps the folders of Windows, of programs and of Smooth, those every user has, and
+all that these lie in, and it is asked again right before the move. Windows would delete for good what does not fit into the bin, so its size is compared
+first, and a listener stops the move if Windows says that it would not use the bin.
+
 ## Music in the pill
 
 Pointing at the music brings its keys, 140 ms later, so that a pointer passing by changes nothing. The pill keeps the width it had (`state::Keys`)

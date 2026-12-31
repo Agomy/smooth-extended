@@ -61,6 +61,8 @@ pub mod g {
     pub const CPU: char = '\u{E950}';
     pub const MEMORY: char = '\u{EEA0}';
     pub const DISK: char = '\u{EDA2}';
+    /// A pie with a piece cut out.
+    pub const PIE: char = '\u{EB05}';
     pub const USB: char = '\u{E88E}';
     pub const NETWORK: char = '\u{E968}';
     pub const HOTSPOT: char = '\u{E88A}';
@@ -321,6 +323,8 @@ pub struct Out {
     pub marquee: Option<(Rect, String, TextStyle)>,
     /// A line that changes now and then, as the words of a song do: each gives way to the next.
     pub verse: Option<(Rect, String, TextStyle)>,
+    /// Another list comes out of a place in the one before: which point of the scrolled part stays, and how large it begins.
+    pub zoom: Option<(f32, f32, f32)>,
     /// What belongs in the middle of the scrolled part.
     pub centre: Option<Rect>,
     /// Text fields: where the text starts, how wide it is, its size.
@@ -339,6 +343,9 @@ impl Out {
         self.wave.iter_mut().for_each(|w| flip(&mut w.0));
         self.deck.iter_mut().for_each(|d| [&mut d.front, &mut d.all].into_iter().for_each(flip));
         self.marquee.iter_mut().chain(&mut self.verse).for_each(|t| flip(&mut t.0));
+        if let (Some(z), Some((r, _))) = (&mut self.zoom, self.body) {
+            z.0 = r.w - z.0;
+        }
     }
 }
 
@@ -748,7 +755,7 @@ pub mod tests {
 
     /// Draws views out of sight, to see what they record.
     pub struct Easel {
-        gfx: Rc<smooth_compose::Gfx>,
+        pub gfx: Rc<smooth_compose::Gfx>,
         _queue: DispatcherQueueController,
     }
     impl Easel {

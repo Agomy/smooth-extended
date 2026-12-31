@@ -429,6 +429,21 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
         }
     }
+    /// A light at `(x, y)` that reaches `(w, h)` far, on this shape alone.
+    pub fn fill_light(&self, a: Rect, radius: f32, (x, y): (f32, f32), (w, h): (f32, f32), inner: Color, outer: Color) {
+        if a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let (q, x, a) = (radius.min(a.w / 2.0).min(a.h / 2.0), self.at_x(x), self.at(a));
+        let stops = [(0.0, inner), (1.0, outer)].map(|s| D2D1_GRADIENT_STOP { position: s.0, color: c(s.1) });
+        unsafe {
+            let all = self.dc.cast::<ID2D1RenderTarget>().and_then(|t| t.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP));
+            let of = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v2(x, y), gradientOriginOffset: v2(0.0, 0.0), radiusX: w, radiusY: h };
+            if let Ok(b) = all.and_then(|all| self.dc.CreateRadialGradientBrush(&of, None, &all)) {
+                self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b);
+            }
+        }
+    }
     pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
         let a = self.at(a).inset(width / 2.0, width / 2.0);
         let q = (radius - width / 2.0).max(0.0).min(a.w / 2.0).min(a.h / 2.0);

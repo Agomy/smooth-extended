@@ -124,7 +124,11 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = if name == "dash" { dash(&gfx, &st, screen)? } else { paint(&gfx, &st, &list, open.as_ref(), screen, scale, (scroll, name == "crowd-spread"))? };
+            let (w, h, px) = if name == "dash" || name.starts_with("space") {
+                dash(&gfx, &st, screen, name != "dash")?
+            } else {
+                paint(&gfx, &st, &list, open.as_ref(), screen, scale, (scroll, name == "crowd-spread"))?
+            };
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -620,13 +624,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Answer(1),
             }
         }
-        "space" | "space-files" | "space-search" | "space-old" | "space-dash-old" | "space-dash" | "space-dash-files" | "space-dash-search" => {
+        _ if name == "space" || name.starts_with("space-") => {
             space(st, name);
-            if name.contains("dash") {
-                What::Dash(Island::Disk)
-            } else {
-                What::Widget(Island::Disk)
-            }
+            What::Space(views::space::Part::Head)
         }
         "tip" => What::Tip("Visual Studio Code".into()),
         "tip-status" => What::Tip(views::bar::status(st).join(" · ")),
@@ -750,36 +750,95 @@ fn many(st: &mut State) {
 }
 /// What takes up the space on a drive.
 fn space(st: &mut State, name: &str) {
-    use crate::space::{Here, Scan, View};
+    use crate::space::{Pick, Scan, Space, Tab, Throwing, Wanted};
     use smooth_core::space::File;
     let gb = |v: f64| (v * (1u64 << 30) as f64) as u64;
     let search = std::sync::Arc::new(os::space::Search::new('C'));
+    let (mut videos, mut clips) = (0, 0);
     {
         let mut t = search.tree();
         let part = if name.ends_with("search") { 0.44 } else { 1.0 };
-        let all = [("Users", 318.4), ("Games", 201.7), ("Program Files (x86)", 54.3), ("Windows", 31.2), ("Program Files", 18.6), ("ProgramData", 9.1), ("Recovery", 0.8)];
-        let first = t.fill(0, all.iter().map(|f| f.0), gb(12.9 * part), 3);
-        for (i, f) in (first..).zip(all) {
-            t.fill(i, [].into_iter(), gb(f.1 * part), (f.1 * 1291.0) as u64);
-        }
-        let day = 86400;
-        let now = os::util::local_now();
-        let files = [
-            ("Holiday 2025.mkv", 0, 48.6, 420),
-            ("ubuntu-test.vhdx", 0, 42.0, 270),
-            ("level_data_03.pak", 1, 31.4, 21),
-            ("backup-old.zip", 0, 27.9, 730),
-            ("level_data_01.pak", 1, 24.2, 21),
-            ("raw cut.mov", 0, 11.7, 150),
+        // How deep, its name, what is directly in it, and how many files that are.
+        let all: [(usize, &str, f64, u64); 40] = [
+            (1, "Users", 0.0, 0),
+            (2, "Alex", 0.0, 0),
+            (3, "Videos", 0.0, 0),
+            (4, "Recordings", 96.0, 611),
+            (4, "Holiday 2025", 38.0, 438),
+            (4, "Editing", 14.0, 235),
+            (3, "Downloads", 12.0, 602),
+            (4, "Images", 31.0, 211),
+            (4, "Archives", 21.0, 1304),
+            (3, "AppData", 0.0, 0),
+            (4, "Local", 49.0, 151_220),
+            (4, "Roaming", 9.0, 36_220),
+            (3, "Pictures", 27.0, 18_206),
+            (3, "Documents", 12.0, 3911),
+            (2, "Public", 9.0, 478),
+            (1, "Games", 0.0, 0),
+            (2, "Starflight", 94.0, 41_200),
+            (2, "Northwood", 61.0, 30_114),
+            (2, "Race Series 4", 33.0, 17_900),
+            (2, "Tile World", 14.0, 7300),
+            (1, "Program Files (x86)", 0.0, 0),
+            (2, "Studio Pro", 29.0, 21_030),
+            (2, "Tools", 16.0, 30_900),
+            (2, "Common Files", 9.3, 9300),
+            (1, "Windows", 0.6, 60),
+            (2, "WinSxS", 12.0, 108_000),
+            (2, "System32", 11.0, 44_000),
+            (2, "Installer", 7.6, 26_845),
+            (1, "Program Files", 0.0, 0),
+            (2, "Office", 9.0, 21_112),
+            (2, "Browser", 5.6, 9000),
+            (2, "Player", 4.0, 10_000),
+            (1, "ProgramData", 9.1, 22_874),
+            (1, "Recovery", 0.8, 31),
+            (1, "Tools", 0.5, 220),
+            (1, "Drivers", 0.4, 110),
+            (1, "Temp", 0.3, 19),
+            (1, "Logs", 0.2, 44),
+            (1, "PerfLogs", 0.0, 0),
+            (1, "Intel", 0.1, 9),
         ];
-        for (name, at, v, days) in files {
-            t.offer(File { bytes: gb(v), at: first + at, name: name.into(), written: now - days * day });
+        // Those in one folder are filled in together, so one depth after the other.
+        let mut at = vec![0u32; all.len()];
+        let mut todo = vec![(0u32, None::<usize>)];
+        while let Some((folder, from)) = todo.pop() {
+            let (depth, first) = from.map_or((0, 0), |i| (all[i].0, i + 1));
+            let end = (first..all.len()).find(|i| all[*i].0 <= depth).unwrap_or(all.len());
+            let kids: Vec<usize> = (first..end).filter(|i| all[*i].0 == depth + 1).collect();
+            let (own, n) = from.map_or((12.9, 6), |i| (all[i].2, all[i].3));
+            let id = t.fill(folder, kids.iter().map(|i| all[*i].1), gb(own * part), n);
+            for (n, i) in kids.into_iter().enumerate() {
+                at[i] = id + n as u32;
+                todo.push((at[i], Some(i)));
+            }
+        }
+        (videos, clips) = (at[2].max(videos), at[3].max(clips));
+        let now = os::util::now();
+        let files = [
+            ("Recording 04-18.mkv", 3, 41.2, 120),
+            ("world.pak", 16, 38.6, 106),
+            ("Recording 03-07.mkv", 3, 29.8, 162),
+            ("textures_01.pak", 17, 24.1, 268),
+            ("system-image.iso", 7, 18.4, 702),
+            ("beach raw.mov", 4, 16.7, 380),
+            ("backup-old.zip", 8, 11.9, 1300),
+            ("tracks.pak", 18, 9.8, 230),
+            ("Final cut.mp4", 5, 8.3, 364),
+            ("linux-test.iso", 7, 6.2, 900),
+            ("photos-2019.zip", 8, 5.6, 1340),
+            ("sound_de.pak", 16, 5.1, 106),
+            ("Drone 04.mp4", 4, 4.7, 378),
+            ("model.bin", 10, 4.2, 170),
+            ("sounds.wav", 5, 2.9, 365),
+        ];
+        for (name, i, v, days) in files {
+            t.offer(File { bytes: gb(v), at: at[i], name: name.into(), written: now - days * 86400 });
         }
     }
     let mut s = Scan::new(search);
-    if name.ends_with("files") {
-        s.view = View::Largest;
-    }
     // Of yesterday, while a new search is on its way.
     let old = name.ends_with("old");
     s.at = (!name.ends_with("search")).then(|| (st.today().days() - old as i64) * 86400 + (14 * 60 + 32) * 60);
@@ -788,10 +847,20 @@ fn space(st: &mut State, name: &str) {
         next.tree().fill(0, [].into_iter(), gb(280.0), 1);
         s.next = Some((next, 0));
     }
-    s.read(gb(657.0));
-    st.space.scan = Some(s);
-    st.space.show(Here::Dash, true);
-    st.space.show(Here::Panel, true);
+    let drive = |letter, label: &str, used: f64, total: f64| os::stats::Disk { letter, label: label.into(), free: gb(total - used), total: gb(total), ..Default::default() };
+    let drives = vec![drive('C', "System", 657.0, 953.0), drive('D', "Data", 717.0, 1843.0), drive('E', "Archive", 3130.0, 3726.0)];
+    let tab = if name.contains("files") { Tab::Files } else { Tab::Folders };
+    if tab == Tab::Files {
+        s.pick = s.search.tree().largest().into_iter().nth(6).map(Pick::File);
+    } else if name.contains("into") {
+        (s.top, s.pick) = (videos, Some(Pick::Folder(videos)));
+    } else if !name.ends_with("search") {
+        s.pick = Some(Pick::Folder(clips));
+        s.unfold(clips);
+    }
+    let throwing = name.ends_with("ask").then_some(Throwing::Sure).or(name.ends_with("gone").then(|| Throwing::Gone("Videos".into())));
+    s.read(gb(657.0), &Wanted { kind: None, before: None, text: "" }, &[]);
+    st.space = Space { drives, scan: Some(s), tab, throwing, ..Default::default() };
 }
 /// Notifications with buttons.
 fn answers(st: &mut State, name: &str) {
@@ -1128,17 +1197,18 @@ fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
     let n = if *w == What::Start { 0.0 } else { 2.0 };
     edge.place(screen, Seat { at: s.at + 5.0 + n * views::bar::SLOT, len: views::bar::SLOT, ..s })
 }
-/// The whole dashboard on a screen of this many pixels, without the bar.
-fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32)) -> Result<(u32, u32, Vec<u8>)> {
+/// The whole dashboard on a screen of this many pixels, or the page about the drives, without the bar.
+fn dash(gfx: &Rc<Gfx>, st: &State, (w, h): (f32, f32), space: bool) -> Result<(u32, u32, Vec<u8>)> {
     use smooth_core::dash;
     let scale = dash::zoom(1.14, 1.0, w, h);
     let ctx = Ctx { apps: 0, monitor: 1, w: w / scale, h: h / scale };
     let px = gfx.offscreen(w as u32, h as u32, scale, |p| {
         p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true);
-        for (i, r) in views::dash::PARTS.into_iter().zip(dash::arrange(ctx.w, ctx.h, !st.gear.is_empty())) {
+        let stats = || views::dash::PARTS.map(What::Dash).into_iter().zip(dash::arrange(ctx.w, ctx.h, !st.gear.is_empty())).collect();
+        for (what, r) in if space { views::space::arrange(st, &gfx.shared, ctx) } else { stats() } {
             let r = rect(if st.rtl { ctx.w - r.right() } else { r.x }, r.y, r.w, r.h);
-            glass(p, st, r, views::radius(st, &What::Dash(i), (r.w, r.h)));
-            view(p, st, ctx, &What::Dash(i), r, 0.0);
+            glass(p, st, r, views::radius(st, &what, (r.w, r.h)));
+            view(p, st, ctx, &what, r, 0.0);
         }
     })?;
     Ok((w as u32, h as u32, px))
