@@ -1,20 +1,30 @@
 //! The buttons of notifications: which ones there are, and telling a program that one was pressed.
 use crate::sqlite::Db;
-use smooth_core::answers::{read, Answers};
-use std::collections::HashMap;
+use smooth_core::answers::{read, silent, Answers};
+use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use windows::core::*;
 use windows::Win32::System::Com::{CoAllowSetForegroundWindow, CoCreateInstance, CLSCTX_LOCAL_SERVER};
 use windows::Win32::UI::Notifications::{INotificationActivationCallback, NOTIFICATION_USER_INPUT_DATA};
 
+/// What is to know about notifications apart from what they say, by their number.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Known {
+    pub answers: HashMap<u32, Answers>,
+    /// Those whose programs want no sound.
+    pub silent: HashSet<u32>,
+}
+
 /// What the notifications Windows lists now can be answered with, by their number. `heard` remembers which programs listen,
 /// as finding out takes a while. `None` when the list cannot be read.
-pub fn all(heard: &mut HashMap<String, bool>) -> Option<HashMap<u32, Answers>> {
+pub fn all(heard: &mut HashMap<String, bool>) -> Option<Known> {
     answers(&Db::open(&crate::notify::database()?)?, heard, |id| crate::apps::listener(id).is_some())
 }
-fn answers(db: &Db, heard: &mut HashMap<String, bool>, listens: impl Fn(&str) -> bool) -> Option<HashMap<u32, Answers>> {
+fn answers(db: &Db, heard: &mut HashMap<String, bool>, listens: impl Fn(&str) -> bool) -> Option<Known> {
     const ALL: &CStr = c"SELECT n.Id, n.Payload, h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Type = 'toast'";
-    let rows: Vec<[String; 3]> = db.rows(ALL, 0)?.into_iter().filter_map(|r| r.try_into().ok()).filter(|r: &[String; 3]| r[1].contains("<action")).collect();
+    let mut rows: Vec<[String; 3]> = db.rows(ALL, 0)?.into_iter().filter_map(|r| r.try_into().ok()).collect();
+    let silent = rows.iter().filter(|r| silent(&r[1])).filter_map(|r| r[0].parse().ok()).collect();
+    rows.retain(|r| r[1].contains("<action"));
     // A program that has gone from the list may be another version when it comes back.
     heard.retain(|app, _| rows.iter().any(|r| r[2] == *app));
     let mut out = HashMap::new();
@@ -24,7 +34,7 @@ fn answers(db: &Db, heard: &mut HashMap<String, bool>, listens: impl Fn(&str) ->
             out.insert(id, a);
         }
     }
-    Some(out)
+    Some(Known { answers: out, silent })
 }
 
 /// Tell a program that a button of its notification was pressed, and what was written and chosen, as Windows does. It is
@@ -101,7 +111,7 @@ mod tests {
             c"INSERT INTO NotificationHandler VALUES (1, 'Chat'), (2, 'Deaf')",
             c"INSERT INTO Notification SELECT column1, column2, column3, CAST(column4 AS BLOB) FROM (VALUES
               (1, 1, 'toast', '<toast><actions><action content=\"Reply\" arguments=\"r\"/></actions></toast>'), (2, 2, 'toast', '<toast><actions><action content=\"Reply\" arguments=\"r\"/></actions></toast>'),
-              (3, 1, 'toast', '<toast/>'), (4, 1, 'tile', '<action content=\"a\" arguments=\"b\"/>'), (5, 1, 'toast', '<toast><action content=\"Read\" arguments=\"d\"/></toast>'))",
+              (3, 1, 'toast', '<toast><audio silent=\"true\"/></toast>'), (4, 1, 'tile', '<action content=\"a\" arguments=\"b\"/>'), (5, 1, 'toast', '<toast><action content=\"Read\" arguments=\"d\"/></toast>'))",
         ] {
             db.rows(sql, 0).unwrap();
         }
@@ -111,9 +121,10 @@ mod tests {
             asked.borrow_mut().push(id.to_string());
             id == "Chat"
         };
-        let mut ids: Vec<u32> = answers(&db, &mut heard, listens).unwrap().into_keys().collect();
+        let known = answers(&db, &mut heard, listens).unwrap();
+        let mut ids: Vec<u32> = known.answers.into_keys().collect();
         ids.sort();
-        assert_eq!(ids, [1, 5]);
+        assert_eq!((ids, known.silent), (vec![1, 5], HashSet::from([3])));
         answers(&db, &mut heard, listens).unwrap();
         asked.borrow_mut().sort();
         assert_eq!(*asked.borrow(), ["Chat", "Deaf"], "each is looked up once");

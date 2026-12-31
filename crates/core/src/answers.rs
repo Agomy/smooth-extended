@@ -103,6 +103,10 @@ pub fn read(xml: &str, heard: bool) -> Option<Answers> {
     // Several fields make a form, and that is for the banner of Windows.
     (!a.buttons.is_empty() && fields < 2).then_some(a)
 }
+/// Whether its program wants no sound with it.
+pub fn silent(xml: &str) -> bool {
+    tags(xml).any(|(name, tag)| name == "audio" && attr(tag, "silent").is_some_and(|s| s.eq_ignore_ascii_case("true") || s == "1"))
+}
 /// Every tag that begins something, with its name and what it says. Comments and the like are none.
 fn tags(xml: &str) -> impl Iterator<Item = (&str, &str)> {
     let mut rest = xml;
@@ -178,6 +182,12 @@ mod tests {
     const EVENT: &str = r#"<toast scenario="reminder"><actions><input id="t" type="selection" defaultInput="15"><selection id="5" content="5 minutes"/><selection id="15" content="15 minutes"/></input>
         <action activationType="system" arguments="snooze" hint-inputId="t" content=""/><action activationType="system" arguments="dismiss" content="Close"/></actions></toast>"#;
 
+    #[test]
+    fn some_want_no_sound() {
+        let xml = |audio: &str| format!("<toast><visual><binding><text>&lt;audio silent='true'/&gt;</text></binding></visual>{audio}</toast>");
+        assert!([r#"<audio silent="true"/>"#, "<audio src='ms-winsoundevent:Notification.IM' silent='True' />"].iter().all(|a| silent(&xml(a))));
+        assert!(!["", r#"<audio silent="false"/>"#, r#"<audio src="ms-winsoundevent:Notification.IM"/>"#, "<!-- <audio silent='true'/> -->"].iter().any(|a| silent(&xml(a))));
+    }
     #[test]
     fn a_message_with_a_reply() {
         let a = read(CHAT, true).unwrap();

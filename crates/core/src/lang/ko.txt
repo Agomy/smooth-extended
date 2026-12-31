@@ -1017,3 +1017,5 @@ As of {} = {} 기준
 Paused during a game = 게임 중 일시 중지됨
 file|files = 파일 {}개
 {} taken = {} 사용 중
+Sound for silent ones too = 무음 알림에도 소리 내기
+Some apps ask Windows for no sound = 일부 앱은 Windows에 소리를 내지 않도록 요청합니다

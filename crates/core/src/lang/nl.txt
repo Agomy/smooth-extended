@@ -1020,3 +1020,5 @@ As of {} = Stand {}
 Paused during a game = Gepauzeerd tijdens een spel
 file|files = bestand|bestanden
 {} taken = {} in gebruik
+Sound for silent ones too = Ook geluid bij stille meldingen
+Some apps ask Windows for no sound = Sommige apps vragen Windows om geen geluid

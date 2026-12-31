@@ -3238,6 +3238,7 @@ impl App {
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.mutes(n)).cloned().collect();
+                self.sound_for(&fresh);
                 for n in fresh.into_iter().rev() {
                     let stays = self.reminds(&n).then(|| n.clone());
                     self.toast(n);

@@ -1020,3 +1020,5 @@ As of {} = Станом на {}
 Paused during a game = Призупинено на час гри
 file|files = файл|файли|файлів
 {} taken = Зайнято {}
+Sound for silent ones too = Звук і для беззвучних
+Some apps ask Windows for no sound = Деякі програми просять Windows не видавати звук

@@ -1022,3 +1022,5 @@ As of {} = Stanje u {}
 Paused during a game = Pauzirano tokom igre
 file|files = datoteka|datoteke|datoteka
 {} taken = {} zauzeto
+Sound for silent ones too = Zvuk i za nečujna
+Some apps ask Windows for no sound = Neke aplikacije traže od Windowsa da nema zvuka

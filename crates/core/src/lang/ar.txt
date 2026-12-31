@@ -1024,3 +1024,5 @@ As of {} = حتى {}
 Paused during a game = متوقف مؤقتًا أثناء لعبة
 file|files = لا ملفات|ملف واحد|ملفان|{} ملفات|{} ملفًا|{} ملف
 {} taken = {} مستخدم
+Sound for silent ones too = صوت للصامتة أيضًا
+Some apps ask Windows for no sound = تطلب بعض التطبيقات من Windows عدم إصدار صوت

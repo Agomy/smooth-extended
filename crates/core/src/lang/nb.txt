@@ -1020,3 +1020,5 @@ As of {} = Per {}
 Paused during a game = Satt på pause under et spill
 file|files = fil|filer
 {} taken = {} brukt
+Sound for silent ones too = Lyd også for de lydløse
+Some apps ask Windows for no sound = Noen apper ber Windows om ingen lyd

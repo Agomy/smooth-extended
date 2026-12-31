@@ -1016,3 +1016,5 @@ As of {} = Állapot: {}
 Paused during a game = Játék közben szünetel
 file|files = fájl
 {} taken = {} használatban
+Sound for silent ones too = Hang a némákhoz is
+Some apps ask Windows for no sound = Egyes alkalmazások azt kérik a Windowstól, hogy ne adjon hangot

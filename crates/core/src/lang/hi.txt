@@ -1015,3 +1015,5 @@ As of {} = {} तक
 Paused during a game = गेम के दौरान रुका हुआ
 file|files = फ़ाइल|फ़ाइलें
 {} taken = {} उपयोग में
+Sound for silent ones too = मौन सूचनाओं के लिए भी ध्वनि
+Some apps ask Windows for no sound = कुछ ऐप्स Windows से ध्वनि न बजाने को कहते हैं

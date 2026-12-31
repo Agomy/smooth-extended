@@ -16,6 +16,8 @@ those who use Smooth: what they will notice, in plain words.
   folder, and the 100 largest files of the drive. The list fills while Smooth is still looking, which it does only when you ask, and not during a game.
   The next time the last result is there at once, also after a restart, and is replaced as soon as the new one is ready.
   It deletes nothing; the button at the end of a line shows the file or folder in the Explorer. What Windows keeps to itself is listed as “Not readable”.
+- Some apps ask Windows for no sound with a notification, and it looks like any other in the pill. With *Settings → Notifications → Sound for silent ones too*
+  you hear those as well (off). Not while you do not want to be disturbed, and not from apps you have muted.
 
 ## 0.7.1+4
 

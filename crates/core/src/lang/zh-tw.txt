@@ -1018,3 +1018,5 @@ As of {} = 截至 {}
 Paused during a game = 遊戲期間已暫停
 file|files = {} 個檔案
 {} taken = 已使用 {}
+Sound for silent ones too = 靜音通知也發出音效
+Some apps ask Windows for no sound = 有些應用程式要求 Windows 不發出音效

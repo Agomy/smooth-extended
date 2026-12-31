@@ -475,6 +475,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.in_pill",
             "alerts.card",
             "alerts.only_ours",
+            "alerts.silent_too",
             "alerts.unread",
             "alerts.flashing",
             "alerts.screen",
@@ -1172,6 +1173,9 @@ fn alerts(l: &mut List) {
     }
     l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
+    if !st.notes_denied && cfg.reads_notifications() {
+        l.toggle(tr("Sound for silent ones too"), tr("Some apps ask Windows for no sound"), cfg.alerts.silent_too, |c| c.alerts.silent_too ^= true);
+    }
     if cfg.home.notifications && !st.notes_denied {
         l.toggle(tr("Light for unread ones"), tr("By the clock, until you have looked at them"), cfg.alerts.unread, |c| c.alerts.unread ^= true);
     }

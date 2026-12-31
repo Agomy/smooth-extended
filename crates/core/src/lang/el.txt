@@ -1019,3 +1019,5 @@ As of {} = Στις {}
 Paused during a game = Σε παύση κατά τη διάρκεια παιχνιδιού
 file|files = αρχείο|αρχεία
 {} taken = {} σε χρήση
+Sound for silent ones too = Ήχος και για τις αθόρυβες
+Some apps ask Windows for no sound = Μερικές εφαρμογές ζητούν από τα Windows να μην παίξουν ήχο

@@ -1018,3 +1018,5 @@ As of {} = {} পর্যন্ত
 Paused during a game = গেম চলাকালীন বিরতি
 file|files = ফাইল
 {} taken = {} ব্যবহৃত
+Sound for silent ones too = নীরবগুলোর জন্যও শব্দ
+Some apps ask Windows for no sound = কিছু অ্যাপ Windows-কে শব্দ না করতে বলে

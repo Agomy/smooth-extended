@@ -1020,3 +1020,5 @@ As of {} = ข้อมูลเมื่อ {}
 Paused during a game = หยุดชั่วคราวระหว่างเล่นเกม
 file|files = ไฟล์
 {} taken = ใช้ไป {}
+Sound for silent ones too = ส่งเสียงกับรายการที่เงียบด้วย
+Some apps ask Windows for no sound = บางแอปขอให้ Windows ไม่ส่งเสียง

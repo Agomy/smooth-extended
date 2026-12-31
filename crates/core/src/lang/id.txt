@@ -1018,3 +1018,5 @@ As of {} = Per {}
 Paused during a game = Dijeda selama permainan
 file|files = file
 {} taken = {} terpakai
+Sound for silent ones too = Suara juga untuk yang senyap
+Some apps ask Windows for no sound = Beberapa aplikasi meminta Windows agar tidak bersuara

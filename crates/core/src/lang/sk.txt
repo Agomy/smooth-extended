@@ -1021,3 +1021,5 @@ As of {} = Stav o {}
 Paused during a game = Pozastavené počas hry
 file|files = súbor|súbory|súborov
 {} taken = Využité {}
+Sound for silent ones too = Zvuk aj pre tiché
+Some apps ask Windows for no sound = Niektoré aplikácie žiadajú Windows, aby neprehral zvuk

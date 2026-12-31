@@ -1020,3 +1020,5 @@ As of {} = {} жағдайы
 Paused during a game = Ойын кезінде кідіртілді
 file|files = файл
 {} taken = {} пайдаланылған
+Sound for silent ones too = Дыбыссыздарға да дыбыс
+Some apps ask Windows for no sound = Кейбір қолданбалар Windows-тан дыбыс шығармауды сұрайды

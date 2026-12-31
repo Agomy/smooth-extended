@@ -1020,3 +1020,5 @@ As of {} = Tính đến {}
 Paused during a game = Tạm dừng khi đang chơi game
 file|files = tệp
 {} taken = Đã dùng {}
+Sound for silent ones too = Phát âm thanh cả khi thông báo im lặng
+Some apps ask Windows for no sound = Một số ứng dụng yêu cầu Windows không phát âm thanh

@@ -1020,3 +1020,5 @@ As of {} = Tilanne klo {}
 Paused during a game = Keskeytetty pelin ajaksi
 file|files = tiedosto|tiedostoa
 {} taken = {} käytössä
+Sound for silent ones too = Ääni myös äänettömille
+Some apps ask Windows for no sound = Jotkin sovellukset pyytävät, ettei Windows soita ääntä

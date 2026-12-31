@@ -40,6 +40,7 @@ pub mod space;
 pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
+pub mod tone;
 mod traffic;
 pub mod tray;
 pub mod util;

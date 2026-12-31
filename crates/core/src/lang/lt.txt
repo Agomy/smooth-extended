@@ -1021,3 +1021,5 @@ As of {} = Būklė {}
 Paused during a game = Pristabdyta žaidimo metu
 file|files = failas|failai|failų
 {} taken = Naudojama {}
+Sound for silent ones too = Garsas ir tyliesiems
+Some apps ask Windows for no sound = Kai kurios programos prašo „Windows“ neleisti garso

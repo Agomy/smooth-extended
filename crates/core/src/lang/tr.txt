@@ -1019,3 +1019,5 @@ As of {} = {} itibarıyla
 Paused during a game = Oyun sırasında duraklatıldı
 file|files = dosya
 {} taken = {} kullanılıyor
+Sound for silent ones too = Sessiz olanlar için de ses
+Some apps ask Windows for no sound = Bazı uygulamalar Windows'tan ses çıkarmamasını ister

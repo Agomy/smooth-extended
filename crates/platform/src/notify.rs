@@ -46,8 +46,8 @@ pub enum Event {
     Denied,
     /// Everything there is, and which of it is new.
     All(Vec<Note>, Vec<u32>),
-    /// What they can be answered with, always ahead of those.
-    Answers(std::collections::HashMap<u32, smooth_core::answers::Answers>),
+    /// What they can be answered with, and which want no sound; always ahead of those.
+    Answers(crate::answer::Known),
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Cmd {

@@ -1067,6 +1067,8 @@ pub struct Alerts {
     pub card: Corner,
     /// Keep the banners of Windows off the screen meanwhile.
     pub only_ours: bool,
+    /// A sound also for those whose programs want none.
+    pub silent_too: bool,
     /// Light by the clock as long as there are some nobody has looked at.
     pub unread: bool,
     /// Tell about a window that flashes, too.
@@ -1377,6 +1379,7 @@ impl Default for Alerts {
             in_pill: true,
             card: Corner::Off,
             only_ours: false,
+            silent_too: false,
             unread: true,
             flashing: false,
             screen: TellOn::All,

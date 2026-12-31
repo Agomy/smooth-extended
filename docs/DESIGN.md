@@ -556,6 +556,9 @@ All banners of Windows share one window. To hide them, it is moved below the scr
 place for the next one, so there is nothing to undo, however Smooth ends. A banner with something to answer keeps its place, and so does one that no
 new notification explains.
 
+A hidden banner still takes its seven seconds, and the sound of the next one waits for that. Its button for moving it to the notification centre can be pressed
+through UI Automation, but then Windows tells the program that the user has dismissed it, and some take that for an answer. So it is left alone.
+
 ## Calendars
 
 A `Date` is always a Gregorian one, in the files, in what is typed and in every sum. Another calendar is only a way to show it, chosen under

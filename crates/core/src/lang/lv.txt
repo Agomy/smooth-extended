@@ -1021,3 +1021,5 @@ As of {} = Stāvoklis {}
 Paused during a game = Apturēts spēles laikā
 file|files = fails|faili
 {} taken = Izmantoti {}
+Sound for silent ones too = Skaņa arī klusajiem
+Some apps ask Windows for no sound = Dažas lietotnes lūdz Windows neatskaņot skaņu

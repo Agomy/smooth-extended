@@ -1014,3 +1014,5 @@ As of {} = Alle {}
 Paused during a game = In pausa durante un gioco
 file|files = file|file
 {} taken = {} in uso
+Sound for silent ones too = Suono anche per quelle silenziose
+Some apps ask Windows for no sound = Alcune app chiedono a Windows di non emettere suoni

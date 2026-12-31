@@ -1017,3 +1017,5 @@ As of {} = La {}
 Paused during a game = În pauză în timpul unui joc
 file|files = fișier|fișiere|de fișiere
 {} taken = {} folosiți
+Sound for silent ones too = Sunet și pentru cele silențioase
+Some apps ask Windows for no sound = Unele aplicații cer ca Windows să nu redea niciun sunet

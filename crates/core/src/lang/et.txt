@@ -1019,3 +1019,5 @@ As of {} = Seisuga {}
 Paused during a game = Mängu ajal peatatud
 file|files = fail|faili
 {} taken = {} kasutusel
+Sound for silent ones too = Heli ka vaiksetele
+Some apps ask Windows for no sound = Mõni rakendus palub Windowsil heli mitte teha

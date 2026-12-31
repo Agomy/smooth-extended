@@ -1023,3 +1023,5 @@ As of {} = A les {}
 Paused during a game = En pausa durant un joc
 file|files = fitxer|fitxers
 {} taken = {} en ús
+Sound for silent ones too = So també per a les silencioses
+Some apps ask Windows for no sound = Algunes aplicacions demanen al Windows que no soni res

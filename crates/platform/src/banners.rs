@@ -57,6 +57,11 @@ fn unsign() {
     let _ = std::fs::remove_file(note());
     reg_delete(HKEY_CURRENT_USER, ONCE, &once());
 }
+/// Does the user want no banners and sounds from Windows now? If it does not say, nobody has asked for that.
+pub fn quiet() -> bool {
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    profile().is_ok_and(|p| p != OPEN)
+}
 /// Whether there is something to give back.
 pub fn held() -> bool {
     note().exists() || reg_text(HKEY_CURRENT_USER, ONCE, &once()).is_some()

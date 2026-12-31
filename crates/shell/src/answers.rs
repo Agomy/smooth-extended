@@ -10,8 +10,8 @@ use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::{store, Rect};
 use smooth_platform::notify::Note;
-use smooth_platform::{answer, util, vault, wins};
-use std::collections::HashMap;
+use smooth_platform::{answer, banners, tone, util, vault, wins};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
@@ -55,6 +55,8 @@ pub struct Answering {
 pub struct Book {
     /// What the notifications can be answered with, by their number.
     pub known: HashMap<u32, Answers>,
+    /// Those Windows plays no sound for, because their programs want none.
+    silent: HashSet<u32>,
     pub on: Option<Answering>,
     /// Reminders nobody has done anything about, the newest last.
     waiting: Vec<Note>,
@@ -76,9 +78,22 @@ impl App {
         self.st.book.late = store::load_with(&util::data_dir().join(LATE), vault::unseal);
         self.answers_later();
     }
-    pub fn answers_known(&mut self, new: HashMap<u32, Answers>) {
+    pub fn answers_known(&mut self, new: answer::Known) {
         self.st.book.known.retain(|id, _| *id > OWN);
-        self.st.book.known.extend(new);
+        self.st.book.known.extend(new.answers);
+        self.st.book.silent = new.silent;
+    }
+    /// Let these new ones be heard if Windows does not do it. Once is enough for all that come together.
+    pub fn sound_for(&self, new: &[Note]) {
+        let silent = !new.is_empty() && new.iter().all(|n| self.st.book.silent.contains(&n.id));
+        if self.st.cfg.alerts.silent_too && silent && !self.quiet() {
+            // Asking Windows may take a moment.
+            util::thread("sound", || {
+                if !banners::quiet() {
+                    tone::play();
+                }
+            });
+        }
     }
     /// Whether the pill takes this one in place of the banner of Windows, which would wait for an answer.
     pub fn reminds(&self, n: &Note) -> bool {

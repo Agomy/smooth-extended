@@ -1014,3 +1014,5 @@ As of {} = Stan z {}
 Paused during a game = Wstrzymano na czas gry
 file|files = plik|pliki|plików
 {} taken = Zajęte {}
+Sound for silent ones too = Dźwięk także przy cichych
+Some apps ask Windows for no sound = Niektóre aplikacje proszą Windows, by nie było dźwięku
