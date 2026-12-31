@@ -1,13 +1,13 @@
 //! What takes up the space on the drives, on a whole screen: the drives, the folders of one of them as a list and as tiles, its largest
 //! files, and what can be done with what is chosen.
 use super::bar::*;
+use super::light::{beam, plain, ring};
 use crate::space::{Do, Pick, Scan, Sort, Tab, Throwing, COLORS};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::{Light, Way};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::Glass;
 use smooth_core::date::Date;
 use smooth_core::i18n::{plural, tr};
 use smooth_core::space::{Kind as Sort2, Tree};
@@ -108,10 +108,6 @@ fn moment(st: &State, at: i64) -> String {
 fn day(st: &State, written: i64) -> String {
     st.short_date(Date::from_days(to_local(written).div_euclid(86400)))
 }
-/// No light and no colour that runs: where nothing shines through the glass, and while power is short.
-fn plain(st: &State) -> bool {
-    st.contrast.is_some() || !st.look.transparency || st.cfg.look.glass == Glass::Solid || st.saving()
-}
 /// The colour of one of the largest folders, or of a kind of file. All others are grey.
 fn color(c: &Palette, group: Option<usize>) -> Color {
     if c.edge.is_some() {
@@ -119,20 +115,6 @@ fn color(c: &Palette, group: Option<usize>) -> Color {
     }
     let all = if c.dark { [0x5b9dff, 0xffb03a, 0x2fd39a, 0xa897ff] } else { [0x2f6fe0, 0xd98200, 0x14966a, 0x7a5fe8] };
     rgb(group.and_then(|g| all.get(g).copied()).unwrap_or(if c.dark { 0xa9adbb } else { 0x747b90 }))
-}
-/// A bar that glows.
-fn beam(ui: &Ui, r: Rect, share: f32, col: Color, plain: bool) {
-    let q = r.h / 2.0;
-    ui.p.fill(r, q, ui.c.track);
-    let f = rect(r.x, r.y, (r.w * share.clamp(0.0, 1.0)).max(r.h), r.h);
-    if plain {
-        return ui.p.fill(f, q, col);
-    }
-    for (d, a) in [(5.0, 0.07), (3.0, 0.11), (1.5, 0.16)] {
-        ui.p.fill(f.inset(-d, -d), q + d, col.alpha(a));
-    }
-    let light = if ui.c.dark { col.mix(Color::WHITE, 0.45) } else { col };
-    ui.p.fill_gradient(f, q, &[(0.0, col.alpha(0.6)), (0.75, col), (1.0, light)], true);
 }
 /// A frame for what is chosen, with its light around it.
 fn halo(ui: &Ui, r: Rect, q: f32, col: Color, plain: bool) {
@@ -184,12 +166,7 @@ fn drive(ui: &mut Ui, letter: char) {
     (s.role, s.detail) = (Role::Radio(on), taken.clone());
     let mut a = all.inset(24.0, 0.0);
     let r = a.cut_left(48.0);
-    if !plain(st) {
-        for (w, o) in [(11.0, 0.07), (8.0, 0.12)] {
-            ui.p.ring(r.cx(), r.cy(), 20.0, w, v, col.alpha(o), col.alpha(0.0));
-        }
-    }
-    ui.p.ring(r.cx(), r.cy(), 20.0, 4.5, v, col, c.track);
+    ring(ui, (r.cx(), r.cy()), 20.0, 4.5, v, col, c.track);
     ui.center(&percent(v), r, 11.5, 700, c.text);
     a.cut_left(16.0);
     let mut a = a.center(a.w, 40.0);
@@ -425,11 +402,11 @@ fn folders(ui: &mut Ui) {
         ui.right(&size, q.cut_right(wide), 13.0, 600, c.text);
         if bar > 0.0 {
             let b = q.cut_right(bar);
-            beam(ui, rect(b.x + 8.0, b.cy() - 2.5, b.w - 12.0, 5.0), row.share, col, plain);
+            beam(ui, rect(b.x + 8.0, b.cy() - 2.5, b.w - 12.0, 5.0), row.share, col);
             q.cut_right(6.0);
         } else {
             q.cut_right(6.0);
-            beam(ui, rect(q.x, r.bottom() - 6.0, q.w, 3.0), row.share, col, plain);
+            beam(ui, rect(q.x, r.bottom() - 6.0, q.w, 3.0), row.share, col);
         }
         ui.text(name, q, 13.0, 400, c.text);
     }
@@ -459,7 +436,7 @@ fn largest(ui: &mut Ui) {
         ui.right(&size, q.cut_right(w.size).offset(-22.0, 0.0), 13.0, 600, c.text);
         if w.bar > 0.0 {
             let b = q.cut_right(w.bar);
-            beam(ui, rect(b.x, b.cy() - 2.5, b.w, 5.0), row.share, col, plain);
+            beam(ui, rect(b.x, b.cy() - 2.5, b.w, 5.0), row.share, col);
         }
         if w.place > 0.0 {
             let mut k = q.cut_right(w.place);

@@ -1,5 +1,6 @@
 //! Quick settings: what the status island grows into.
 use super::bar::{battery_color, battery_glyph, device_color, device_glyph, net_glyph, percent, volume_glyph};
+use super::light;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Theme, Tile};
@@ -667,7 +668,7 @@ fn power(ui: &mut Ui, mut a: Rect) {
         r = r.inset(16.0, 0.0);
         let ring = r.cut_left(44.0);
         let col = battery_color(b, &c, c.good);
-        ui.p.ring(ring.cx(), ring.cy(), 18.0, 4.5, b.percent as f32 / 100.0, col, c.track);
+        light::ring(ui, (ring.cx(), ring.cy()), 18.0, 4.5, b.percent as f32 / 100.0, col, c.track);
         r.cut_left(12.0);
         ui.text(&smooth_core::i18n::percent(b.percent), rect(r.x, r.cy() - 21.0, r.w, 22.0), 17.0, 600, c.text);
         ui.text(&battery(b), rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
@@ -902,9 +903,8 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
         let line = r.cut_top(18.0);
         let v = if s.muted { 0.0 } else { s.volume };
         let b = rect(line.x, line.cy() - 3.0, line.w, 6.0);
-        ui.p.fill(b, 3.0, c.track);
-        ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), 6.0), 3.0, c.accent);
-        ui.p.circle(b.x + 6.0 + (b.w - 12.0) * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
+        light::beam(ui, b, v, c.accent);
+        light::knob(ui, b.x + 6.0 + (b.w - 12.0) * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
         let s = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
         s.role = Role::Slider;
         s.glow = None;

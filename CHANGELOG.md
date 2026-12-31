@@ -22,6 +22,12 @@ those who use Smooth: what they will notice, in plain words.
 - Some apps ask Windows for no sound with a notification, and it looks like any other in the pill. With *Settings → Notifications → Sound for silent ones too*
   you hear those as well (off). Not while you do not want to be disturbed, and not from apps you have muted.
 
+### Changed
+
+- Bars glow everywhere the way they do on the page about disk space: how full drives and video memory are, AI limits, the song, the volume of each app,
+  the temperatures of the week, and volume and brightness in the pill. The thick sliders are glass lit from below, and rings have a faint light.
+  Without transparency, in high contrast and while power is saved they stay plain.
+
 ## 0.7.1+4
 
 ### Added

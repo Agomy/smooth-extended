@@ -1,5 +1,6 @@
 //! The panels that open above the smaller islands.
 use super::bar::*;
+use super::light;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::{Color, Palette};
@@ -292,8 +293,7 @@ fn card(ui: &mut Ui, r: Rect, g: &Gpu) {
     level(ui, rect(q.x, q.y + 5.0, q.w, 7.0), part(g.used, g.total));
 }
 fn level(ui: &Ui, r: Rect, v: f32) {
-    ui.p.fill(r, r.h / 2.0, ui.c.track);
-    ui.p.fill(rect(r.x, r.y, (r.w * v.min(1.0)).max(r.h), r.h), r.h / 2.0, load_color(&ui.c, v));
+    light::beam(ui, r, v, load_color(&ui.c, v));
 }
 /// A load now, and how it was in the last minute.
 fn lately(ui: &mut Ui, a: &mut Rect, load: f32, loads: &std::collections::VecDeque<f32>) {
@@ -585,7 +585,7 @@ fn weather(ui: &mut Ui, mut a: Rect) {
         let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 14.0, 5.0);
         let k = (hi - lo).max(1.0);
         ui.p.fill(b, 2.5, c.track);
-        ui.p.fill_gradient(rect(b.x + b.w * (d.low - lo) / k, b.y, (b.w * (d.high - d.low) / k).max(5.0), 5.0), 2.5, &[(0.0, c.accent), (1.0, c.warn)], true);
+        light::run(ui, rect(b.x + b.w * (d.low - lo) / k, b.y, (b.w * (d.high - d.low) / k).max(5.0), 5.0), &[(0.0, c.accent), (1.0, c.warn)]);
     }
 }
 pub fn sky_name(s: smooth_core::feeds::Sky) -> &'static str {
@@ -700,11 +700,7 @@ fn old(p: &Plan, now: i64) -> Option<String> {
 /// How full a limit is, and where an even pace would be by now.
 fn limit_bar(ui: &Ui, bar: Rect, w: &Window) {
     let (c, v, ai) = (&ui.c, w.used / 100.0, &ui.st.cfg.ai);
-    let (shown, round) = (ai.shown(v), bar.h / 2.0);
-    ui.p.fill(bar, round, load_track(c, v));
-    if shown > 0.0 {
-        ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(bar.h), bar.h), round, load_color(c, v));
-    }
+    light::beam_on(ui, bar, ai.shown(v), load_color(c, v), load_track(c, v));
     if let Some(g) = w.gone(utc(ui.st)) {
         let x = bar.x + bar.w * ai.shown(g);
         ui.p.fill(rect(x.clamp(bar.x + 1.0, bar.right() - 3.0), bar.y - 2.0, 2.0, bar.h + 4.0), 1.0, c.text.alpha(0.55));

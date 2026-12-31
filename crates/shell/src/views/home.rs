@@ -1,5 +1,6 @@
 //! The pill's main panel: music, timer, things kept, the day.
 use super::bar::{greeting, music_color};
+use super::light;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -372,10 +373,9 @@ pub fn front(ui: &mut Ui, r: Rect) {
         let line = row;
         let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
         let v = (now / t.duration) as f32;
-        ui.p.fill(bar, 2.0, c.track);
-        ui.p.fill(ui.fixed(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), bar), 2.0, tint);
+        light::beam_fixed(ui, bar, v, tint);
         if t.can_seek {
-            ui.p.circle(ui.fixed(rect(bar.x + bar.w * v, bar.y, 0.0, 4.0), bar).x, bar.cy(), 5.0, tint.mix(c.text, 0.3));
+            light::knob(ui, ui.fixed(rect(bar.x + bar.w * v, bar.y, 0.0, 4.0), bar).x, bar.cy(), 5.0, tint.mix(c.text, 0.3));
             let s = ui.spot(line, tr("Position"), 0.0, Act::Slide(Slide::Seek));
             s.role = Role::Slider;
             s.glow = None;
@@ -407,9 +407,8 @@ fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
     icon.role = Role::Toggle(s.muted);
     let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
     let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
-    ui.p.fill(bar, 2.0, c.track);
-    ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
-    ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, c.text);
+    light::beam(ui, bar, v, c.dim);
+    light::knob(ui, bar.x + bar.w * v, bar.cy(), 5.0, c.text);
     let spot = ui.spot(line, &pair(tr("Volume"), &name), 0.0, Act::Slide(Slide::App(s.exe.clone())));
     (spot.role, spot.glow, spot.value) = (Role::Slider, None, v);
     spot.tip = Some(format!("{name}{}{}", smooth_core::i18n::comma(), super::bar::percent(v)));
@@ -452,7 +451,7 @@ fn timer(ui: &mut Ui, r: Rect) {
     if let Some(t) = &st.timer {
         let (time, full) = t.shown();
         let ring = a.cut_left(34.0);
-        ui.p.ring(ring.cx(), ring.cy(), 13.0, 3.2, full, c.accent, c.track);
+        light::ring(ui, (ring.cx(), ring.cy()), 13.0, 3.2, full, c.accent, c.track);
         a.cut_left(10.0);
         ui.text(&time, a.cut_left(86.0), 20.0, 600, c.text);
         ui.icon_button(a.cut_right(34.0), g::CLOSE, tr("End"), Act::TimerStop);

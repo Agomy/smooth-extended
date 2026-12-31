@@ -1,4 +1,5 @@
 //! The bar: the islands and the pill at rest.
+use super::light;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
@@ -302,7 +303,7 @@ fn limit_rings(ui: &Ui, r: Rect, all: &[Window], radius: f32, width: f32, quiet:
     for (i, w) in all.iter().enumerate() {
         let (c, v) = (&ui.c, w.used / 100.0);
         let col = load_ink(c, v, quiet);
-        ui.p.ring(r.cx(), r.cy(), radius - (width + 1.4) * i as f32, width, ui.st.cfg.ai.shown(v), col, load_track(c, v));
+        light::ring(ui, (r.cx(), r.cy()), radius - (width + 1.4) * i as f32, width, ui.st.cfg.ai.shown(v), col, load_track(c, v));
     }
 }
 
@@ -383,7 +384,7 @@ fn sign(ui: &Ui, glyph: char, r: Rect, size: f32, col: Color) {
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
-        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
+        light::ring(ui, (r.cx(), r.cy()), 11.0, 2.4, v, load_color(&c, v), c.track);
         sign(ui, glyph, r, 10.0, c.dim);
     });
 }
@@ -427,7 +428,7 @@ pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
     };
     let b = d.charge;
     let col = if b.charging { c.good } else { charge_ink(&c, d, c.accent) };
-    ui.p.ring(r.cx(), r.cy(), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
+    light::ring(ui, (r.cx(), r.cy()), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
     ui.p.icon(glyph, r, 11.0 * k, c.text);
     if b.charging {
         let (x, y) = (r.cx() + 8.0 * k, r.cy() + 8.0 * k);
@@ -761,7 +762,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                         f.gap(if n > 0 { 7.0 } else { 0.0 });
                         f.add(20.0, |ui, r| {
                             let col = device_color(*v, &c);
-                            ui.p.ring(r.cx(), r.cy(), 9.0, 2.0, *v as f32 / 100.0, col, c.track);
+                            light::ring(ui, (r.cx(), r.cy()), 9.0, 2.0, *v as f32 / 100.0, col, c.track);
                             ui.p.icon(device_glyph(d.kind), r, 9.0, col);
                         });
                     }
@@ -1494,7 +1495,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             let (time, full) = t.shown();
             f.gap(10.0);
             f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, full, c.accent, c.track);
+                light::ring(ui, (r.cx(), r.cy()), 12.0, 3.0, full, c.accent, c.track);
                 ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
             });
             f.gap(10.0);
@@ -1654,7 +1655,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
     let c = f.c;
     let level = |f: &mut Flow, glyph: char, v: f32| {
         f.add(PILL_H, |ui, r| {
-            ui.p.ring(r.cx(), r.cy(), 16.0, 2.6, v, c.accent, c.track);
+            light::ring(ui, (r.cx(), r.cy()), 16.0, 2.6, v, c.accent, c.track);
             ui.p.icon(glyph, r, 15.0, c.text);
         })
     };
@@ -1711,7 +1712,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             let (time, full) = t.shown();
             f.gap(9.0);
             f.add(28.0, |ui, r| {
-                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, full, c.accent, c.track);
+                light::ring(ui, (r.cx(), r.cy()), 12.0, 3.0, full, c.accent, c.track);
                 ui.p.icon(
                     if t.paused.is_some() {
                         g::PAUSE
@@ -1793,8 +1794,7 @@ fn level(f: &mut Flow, v: f32, wide: f32) {
     let room = wide - f.x - 29.0 - f.wide("100%", 13.0, 600).ceil();
     f.add(if room < 80.0 { 130.0 } else { room }, |ui, r| {
         let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
-        ui.p.fill(b, 3.0, c.track);
-        ui.p.fill(rect(b.x, b.y, (b.w * v).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
+        light::beam(ui, b, v, c.accent);
     });
     f.gap(12.0);
     f.sized(&percent(v), "100%", 13.0, 600, c.text);

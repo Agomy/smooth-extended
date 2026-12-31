@@ -4,6 +4,7 @@ pub mod bar;
 pub mod clips;
 pub mod dash;
 pub mod home;
+pub mod light;
 pub mod marks;
 pub mod menu;
 pub mod note;
