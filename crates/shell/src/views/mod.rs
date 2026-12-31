@@ -9,6 +9,7 @@ pub mod menu;
 pub mod note;
 pub mod quick;
 pub mod settings;
+pub mod space;
 pub mod start;
 pub mod switcher;
 pub mod update;
@@ -202,6 +203,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Settings(_) if settings::finding(st) => ("settings".into(), "find".into()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         What::Tip(_) => ("tip".into(), String::new()),
+        What::Dash(I::Disk) | What::Widget(I::Disk) => space::key(st, w),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -312,6 +314,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
         What::Menu(m) => menu::body(ui, m),
+        What::Dash(_) => dash::body(ui, w),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}
     }

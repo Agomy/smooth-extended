@@ -156,6 +156,8 @@ pub enum Tick {
     Clean,
     /// A reminder that was put off is due.
     Late,
+    /// Does anybody still look at what a drive is full of?
+    Space,
     Save,
     Restyle,
     /// The dashboard has to be laid out anew.
@@ -1259,6 +1261,7 @@ impl App {
             Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Late => self.say_late(),
+            Tick::Space => self.leave_space(),
             Tick::Save => self.save(),
             Tick::Reread => self.reread(),
             Tick::Restyle => self.restyle(),
@@ -1917,6 +1920,7 @@ impl App {
                 self.show(&id);
             }
             Msg::Answered(id, ok) => self.answered(id, ok),
+            Msg::Space(from, news) => self.on_space(from, news),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {
@@ -2723,6 +2727,7 @@ impl App {
         let changed = game != self.game;
         if changed {
             self.game = game;
+            self.pause_space();
             if game {
                 self.close(false);
                 self.take_keys();
@@ -3057,6 +3062,7 @@ impl App {
                     self.st.lists.clear();
                 }
                 self.lists_in = 0;
+                self.st.space.show(crate::space::Here::Panel, false);
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {

@@ -454,6 +454,7 @@ impl App {
             }
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::Answer(does) => self.answer(does, at),
+            Act::Space(does) => self.space(does),
             Act::NotesDismiss(ids) => ids.into_iter().for_each(|id| self.dismiss(id)),
             Act::Unfold(from) => {
                 self.st.unfolded = Some(from).filter(|f| self.st.unfolded.as_ref() != Some(f));

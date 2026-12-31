@@ -162,6 +162,21 @@ impl Dash {
         let s = &self.parts.iter().find(|x| x.0 == i)?.1;
         Some((s.page.spot(p)?, s.page.place(p)?.offset(s.rect.x, s.rect.y)))
     }
+    /// Only a list on one of the parts can scroll. What is under the pointer is another line then.
+    fn scroll(&mut self, st: &State, motion: Motion, turn: win::Wheel, (x, y): (i32, i32)) {
+        let (px, py) = self.point(x, y);
+        let mut parts = std::mem::take(&mut self.parts);
+        let cx = self.cx(st, motion);
+        for (i, s) in &mut parts {
+            if let Some(at) = s.local(px, py) {
+                let _ = s.page.scroll(&cx, &What::Dash(*i), Some(at), turn);
+            }
+        }
+        self.parts = parts;
+        self.point_at(st, motion, None);
+        let at = self.hit(x, y);
+        self.point_at(st, motion, at);
+    }
     fn point_at(&mut self, st: &State, motion: Motion, at: Option<At1>) {
         if at == self.hover {
             return;
@@ -254,6 +269,7 @@ impl App {
                 d.point_at(&self.st, self.motion, at);
             }
             Ev::Leave(_) => d.point_at(&self.st, self.motion, None),
+            Ev::Wheel(_, turn, x, y) => d.scroll(&self.st, self.motion, turn, (x, y)),
             Ev::Press(_, b, x, y) => {
                 d.held = d.hit(x, y).map(|a| (a, b));
                 win::to_front(d.win);

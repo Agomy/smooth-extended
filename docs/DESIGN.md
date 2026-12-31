@@ -212,6 +212,11 @@ one Windows runs from. It is read when a letter comes or goes and when the quick
 manager of Windows for the whole device with all its letters. A card in a reader is locked and dismounted instead, or the reader would be gone with it.
 Windows refuses while a file is open, and the pill passes that on.
 
+`platform/space.rs` finds out what a drive is full of. Four threads read the lists of all folders, never a file, and count what a file takes up, not how
+long it is, so what is only in the cloud counts nothing. A file with several names counts once: on NTFS its number is a place in a table, and a bit for each
+place is enough to remember it. Ways to other folders are not followed. `core/space.rs` keeps only the folders and the largest files, about 30 MB for a
+million files, and ten minutes after nobody looks at them any more they are forgotten. A game pauses the search.
+
 ## Music in the pill
 
 Pointing at the music brings its keys, 140 ms later, so that a pointer passing by changes nothing. The pill keeps the width it had (`state::Keys`)

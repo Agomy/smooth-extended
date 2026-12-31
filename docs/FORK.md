@@ -31,6 +31,7 @@ When both have changed the same thing, keep ours, unless the original can by now
 | One set of marks for what is too much | `core/src/strain.rs` |
 | Batteries of devices | `core/src/gear.rs`, `platform/src/gear.rs` |
 | Buttons of notifications | `answers.rs` in `core`, `shell` and `views`, `platform/src/answer.rs` |
+| What takes up the space on a drive | `space.rs` in `core`, `platform`, `shell` and `views` |
 | Updates come from this fork | `core/src/release.rs` |
 
 In everything else the original wins.

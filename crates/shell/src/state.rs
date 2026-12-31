@@ -334,6 +334,7 @@ pub enum Act {
     Agent(String),
     NoteDismiss(u32),
     Answer(crate::answers::Do),
+    Space(crate::space::Do),
     NotesDismiss(Vec<u32>),
     /// Show all notifications of a sender, or only the newest again.
     Unfold(String),
@@ -753,6 +754,8 @@ pub struct State {
     pub unfolded: Option<String>,
     /// How they can be answered.
     pub book: crate::answers::Book,
+    /// What takes up the space on a drive, while somebody wants to know.
+    pub space: crate::space::Space,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -969,6 +972,7 @@ impl State {
             notes_denied: false,
             unfolded: None,
             book: Default::default(),
+            space: Default::default(),
             toast: None,
             code: None,
             shot: None,

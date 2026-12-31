@@ -620,6 +620,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Answer(1),
             }
         }
+        "space" | "space-files" | "space-search" | "space-dash" | "space-dash-files" | "space-dash-search" => {
+            space(st, name);
+            if name.contains("dash") {
+                What::Dash(Island::Disk)
+            } else {
+                What::Widget(Island::Disk)
+            }
+        }
         "tip" => What::Tip("Visual Studio Code".into()),
         "tip-status" => What::Tip(views::bar::status(st).join(" · ")),
         "welcome0" => What::Welcome(0),
@@ -739,6 +747,44 @@ fn many(st: &mut State) {
         Plan { balance: Money::new(12.4, "USD"), ..plan("OpenRouter", "OpenRouter", vec![]) },
     ];
     st.cfg.ai.accounts = st.accounts.iter().map(|p| (p.id.clone(), Showing::Bar)).collect();
+}
+/// What takes up the space on a drive.
+fn space(st: &mut State, name: &str) {
+    use crate::space::{Here, Scan, View};
+    use smooth_core::space::File;
+    let gb = |v: f64| (v * (1u64 << 30) as f64) as u64;
+    let search = std::sync::Arc::new(os::space::Search::new('C'));
+    {
+        let mut t = search.tree();
+        let part = if name.ends_with("search") { 0.44 } else { 1.0 };
+        let all = [("Users", 318.4), ("Games", 201.7), ("Program Files (x86)", 54.3), ("Windows", 31.2), ("Program Files", 18.6), ("ProgramData", 9.1), ("Recovery", 0.8)];
+        let first = t.fill(0, all.iter().map(|f| f.0), gb(12.9 * part), 3);
+        for (i, f) in (first..).zip(all) {
+            t.fill(i, [].into_iter(), gb(f.1 * part), (f.1 * 1291.0) as u64);
+        }
+        let day = 86400;
+        let now = os::util::local_now();
+        let files = [
+            ("Holiday 2025.mkv", 0, 48.6, 420),
+            ("ubuntu-test.vhdx", 0, 42.0, 270),
+            ("level_data_03.pak", 1, 31.4, 21),
+            ("backup-old.zip", 0, 27.9, 730),
+            ("level_data_01.pak", 1, 24.2, 21),
+            ("raw cut.mov", 0, 11.7, 150),
+        ];
+        for (name, at, v, days) in files {
+            t.offer(File { bytes: gb(v), at: first + at, name: name.into(), written: now - days * day });
+        }
+    }
+    let mut s = Scan::new(search);
+    if name.ends_with("files") {
+        s.view = View::Largest;
+    }
+    s.at = (!name.ends_with("search")).then_some(14 * 60 + 32);
+    s.read(gb(657.0));
+    st.space.scan = Some(s);
+    st.space.show(Here::Dash, true);
+    st.space.show(Here::Panel, true);
 }
 /// Notifications with buttons.
 fn answers(st: &mut State, name: &str) {

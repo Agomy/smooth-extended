@@ -87,6 +87,8 @@ pub enum Msg {
     Unheard(String),
     /// Whether the program of that notification took the answer.
     Answered(u32, bool),
+    /// What a drive is full of.
+    Space(Arc<os::space::Search>, crate::space::News),
     /// An app with that name could not open what was dropped on it.
     NotOpened(String),
     /// To be pinned to the bar behind that app, or first of all.

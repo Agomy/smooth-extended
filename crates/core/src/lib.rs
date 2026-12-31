@@ -44,6 +44,7 @@ pub mod search;
 pub mod secrets;
 pub mod seen;
 pub mod sound;
+pub mod space;
 pub mod start;
 pub mod stash;
 pub mod stats;
