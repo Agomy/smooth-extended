@@ -55,7 +55,8 @@ icon itself stays free, and the number is there when you point at it.
 - **Memory:** a bar shows in colours which programs take it.
 - **Disks and network:** the panels show how fast each drive reads and writes, and the programs that move the most data.
 - **What takes up the space?** One click at a drive lists its largest folders, folder by folder, and its 100 largest files. It needs no rights of an
-  administrator, looks only when you ask, and deletes nothing: from each line it is one click to the Explorer. The result is never written to the disk.
+  administrator, looks only when you ask, and deletes nothing: from each line it is one click to the Explorer. The last result
+  is there at once the next time, while a new one is on its way.
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
 - **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. The panel
   has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
@@ -312,7 +313,8 @@ you drag out or open is an ordinary file from then on. The list can be switched 
 leaves out what password managers mark as private, and text that looks like an access key. AI plan limits come from files T3 Code, the Claude app, Codex and, if you
 switch it on, Orca keep on your computer and from the status line of Claude Code, which you can connect and disconnect in the settings. If you allow it there, Smooth
 also starts Claude Code and Codex now and then, hidden, to ask them how much is left. They use their own sign-in; Smooth never signs in anywhere,
-and never reads the keys of another program. The pictures of people in notifications come from the list of notifications Windows keeps, which
+and never reads the keys of another program. What takes up the space on a drive, with the
+names of its folders and largest files, is kept until the next search, encrypted for your Windows account like the clipboard list. The pictures of people in notifications come from the list of notifications Windows keeps, which
 is only read while the home panel, the pill or login codes need it.
 
 A program in the place of the taskbar sees more than most. None of this leaves your computer:

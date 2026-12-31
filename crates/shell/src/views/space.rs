@@ -36,7 +36,18 @@ pub fn button(ui: &mut Ui, line: Rect, d: &Disk, here: Here) -> f32 {
 /// A step into a folder brings another list, and leaving another page.
 pub fn key(st: &State, w: &What) -> (String, String) {
     let on = st.space.on(if matches!(w, What::Dash(_)) { Here::Dash } else { Here::Panel });
-    (format!("{w:?}{}", on.is_some()), on.map_or(String::new(), |s| format!("{:?}{:?}", s.search.letter, s.view)))
+    (
+        format!("{w:?}{}", on.is_some()),
+        on.map_or(String::new(), |s| {
+            // Not the number of the folder: a newer result has others, and the list should stay where it is.
+            let of = match s.view {
+                View::Folder(_) => 0,
+                View::Files(_) => 1,
+                View::Largest => 2,
+            };
+            format!("{}{of}{:?}", s.search.letter, s.way.iter().map(|w| &w.1).collect::<Vec<_>>())
+        }),
+    )
 }
 
 /// The list stands still between two news of it, while everything measured changes every second.
@@ -71,6 +82,15 @@ fn shortened(names: &[&str], fits: impl Fn(&str) -> bool) -> String {
     let Some((first, rest)) = names.split_first() else { return String::new() };
     let of = |from: usize| std::iter::once(*first).chain((from > 0).then_some("…")).chain(rest[from..].iter().copied()).collect::<Vec<_>>().join(" › ");
     (0..rest.len()).map(of).find(|s| fits(s)).unwrap_or_else(|| of(rest.len().saturating_sub(1)))
+}
+/// The time of today, or the day as well. In seconds of local time.
+fn moment(st: &State, at: i64) -> String {
+    let (day, clock) = (Date::from_days(at.div_euclid(86400)), st.clock(at.rem_euclid(86400) / 60));
+    if day == st.today() {
+        clock
+    } else {
+        format!("{} {clock}", st.short_date(day))
+    }
 }
 fn wide(w: f32) -> bool {
     w > 560.0
@@ -114,11 +134,16 @@ pub fn draw(ui: &mut Ui, s: &Scan, here: Here, mut a: Rect) {
     let used = d.total - d.free;
     match s.at {
         Some(at) => {
-            ui.icon_button(foot.cut_right(26.0).offset(4.0, 3.0), g::REFRESH, tr("Search again"), Act::Space(Do::Again));
+            let (icon, name, does) = if s.next.is_some() { (g::CLOSE, tr("Cancel"), Do::Cancel) } else { (g::REFRESH, tr("Search again"), Do::Again) };
+            ui.icon_button(foot.cut_right(26.0).offset(4.0, 3.0), icon, name, Act::Space(does));
             foot.cut_right(4.0);
-            let says = tr("As of {}").replace("{}", &st.clock(at));
+            let says = tr("As of {}").replace("{}", &moment(st, at));
             ui.right(&says, line(foot.cut_right(ui.p.measure(&says, 12.0, 400) + 4.0)), 12.0, 400, c.dim);
-            let says = format!("{} · {}", tr("{} taken").replace("{}", &bytes(used)), tr("{} free").replace("{}", &bytes(d.free)));
+            let says = match &s.next {
+                Some((n, _)) if n.paused() => tr("Paused during a game").into(),
+                Some((_, found)) => format!("{} {}", tr("Refreshing…"), percent(part(*found, used).min(1.0))),
+                None => format!("{} · {}", tr("{} taken").replace("{}", &bytes(used)), tr("{} free").replace("{}", &bytes(d.free))),
+            };
             ui.text(&says, line(foot), 12.0, 400, c.dim);
         }
         None => {

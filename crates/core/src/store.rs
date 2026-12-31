@@ -294,6 +294,12 @@ pub fn forget(dir: &Path) {
     for f in ["crash.txt", "update.json", "timer.json", "seen.json", "batteries.json"].map(|f| dir.join(f)).into_iter().chain(claude_files(dir).into_iter().map(|f| f.1)) {
         let _ = std::fs::remove_file(f);
     }
+    // What was found on the drives: `space-C.bin`.
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_str().is_some_and(|n| n.starts_with("space-") && n.ends_with(".bin")) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
     let _ = std::fs::remove_dir_all(dir.join("calendars"));
     // Only goes if nothing is left in it.
     let _ = std::fs::remove_dir(dir);
@@ -348,7 +354,7 @@ mod tests {
     fn forgets_only_what_is_not_the_users() {
         let dir = std::env::temp_dir().join(format!("smooth-forget-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("calendars")).unwrap();
-        for f in ["claude.json", "claude-work.json", "crash.txt", "update.json", "seen.json", "batteries.json", "calendars/a.ics", "config.toml", "todos.json"] {
+        for f in ["claude.json", "claude-work.json", "crash.txt", "update.json", "seen.json", "batteries.json", "space-C.bin", "calendars/a.ics", "config.toml", "todos.json"] {
             std::fs::write(dir.join(f), "x").unwrap();
         }
         forget(&dir);

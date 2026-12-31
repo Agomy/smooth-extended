@@ -1136,11 +1136,14 @@ impl State {
     pub fn month_of(&self, day: Date) -> (Date, i64) {
         calendars::month(day, |d| self.dated(d)?.number.parse().ok()).unwrap_or((Date::new(day.y, day.m, 1), day.month_len() as i64))
     }
+    pub fn short_date(&self, day: Date) -> String {
+        self.dated(day).map_or_else(|| os::util::short_date(day), |d| d.digits.clone())
+    }
     /// Today as the bar would show it.
     pub fn bar_date(&self, how: DateShows) -> String {
         let (day, d) = (self.today(), smooth_core::i18n::weekday_alone(self.today().weekday()));
         // Windows writes a date in the calendar of the region, which may be another one.
-        let short = || self.dated(day).map_or_else(|| os::util::short_date(day), |d| d.digits.clone());
+        let short = || self.short_date(day);
         match how {
             DateShows::Day => format!("{d} {}", self.day_number(day)),
             DateShows::Windows => short(),

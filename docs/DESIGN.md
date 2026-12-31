@@ -217,6 +217,10 @@ long it is, so what is only in the cloud counts nothing. A file with several nam
 place is enough to remember it. Ways to other folders are not followed. `core/space.rs` keeps only the folders and the largest files, about 30 MB for a
 million files, and ten minutes after nobody looks at them any more they are forgotten. A game pauses the search.
 
+The last result of each drive stays in `space-C.bin`, about 13 MB for 280,000 folders, sealed like the clipboard list and never written if that fails. It is shown
+at once while the drive is searched anew, unless it is younger than five minutes. The newer one opens at the same folder, found by its names, as numbers
+change. The serial number of the drive is in the file, so another one with the same letter does not get it. Uninstalling removes the files.
+
 ## Music in the pill
 
 Pointing at the music brings its keys, 140 ms later, so that a pointer passing by changes nothing. The pill keeps the width it had (`state::Keys`)

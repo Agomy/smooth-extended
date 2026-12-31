@@ -52,6 +52,22 @@ impl Search {
             done: AtomicBool::new(false),
         }
     }
+    /// One that is over, with what was found then and when that was, in local time.
+    pub fn saved(letter: char) -> Option<(Self, i64)> {
+        let b = crate::vault::read(place(letter)).ok()?;
+        let (tree, at) = Tree::from_bytes(&b, serial(letter))?;
+        let s = Search { tree: Mutex::new(tree), seen: None, ..Search::new(letter) };
+        s.done.store(true, Relaxed);
+        Some((s, at))
+    }
+    /// Keep it for the next time. The names of files say a lot, so it is sealed.
+    pub fn save(&self, at: i64) {
+        let b = self.tree().to_bytes(serial(self.letter), at);
+        let b = crate::vault::seal(b);
+        if crate::vault::sealed(&b) {
+            let _ = smooth_core::store::write_atomic(&place(self.letter), &b);
+        }
+    }
     pub fn tree(&self) -> MutexGuard<'_, Tree> {
         lock(&self.tree)
     }
@@ -251,6 +267,17 @@ fn title(path: &str, name: &str) -> Option<String> {
     let called = crate::util::text(&{ f.szDisplayName });
     (done != 0 && !called.is_empty() && called != name).then_some(called)
 }
+fn place(letter: char) -> std::path::PathBuf {
+    crate::util::data_dir().join(format!("space-{letter}.bin"))
+}
+/// A number the drive got when it was formatted.
+fn serial(letter: char) -> u32 {
+    let mut n = 0;
+    unsafe {
+        let _ = GetVolumeInformationW(&HSTRING::from(format!("{letter}:\\")), None, Some(&mut n), None, None, None);
+    }
+    n
+}
 fn file_system(letter: char) -> String {
     let mut b = [0u16; 32];
     unsafe {
@@ -315,6 +342,13 @@ mod tests {
             let t = s.tree();
             let gb = |b: u64| b as f64 / 1073741824.0;
             println!("{}: {:.1?}, {} files, {:.1} of {:.1} GB", d.letter, from.elapsed(), t.files, gb(t.bytes(0).0), gb(d.total - d.free));
+            let from = std::time::Instant::now();
+            let b = t.to_bytes(1, 1);
+            let (plain, made) = (b.len() >> 20, from.elapsed());
+            let sealed = crate::vault::seal(b);
+            let from = std::time::Instant::now();
+            assert!(Tree::from_bytes(&crate::vault::unseal(sealed).unwrap(), 1).unwrap().0.bytes(0) == t.bytes(0));
+            println!("{plain} MB, made in {made:.1?}, read in {:.1?}", from.elapsed());
             println!("{:?}", t.within(0).iter().take(12).map(|(i, b)| (t.title(*i), gb(*b) as u32)).collect::<Vec<_>>().len());
         }
     }

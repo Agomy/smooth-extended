@@ -14,6 +14,7 @@ those who use Smooth: what they will notice, in plain words.
   Calls and alarms still come as a banner of Windows, and so do reminders during a game, in quiet times and with a button Smooth cannot press.
 - “What takes up the space?” at each drive, on the dashboard and in the panel of the disks: the largest folders with their part of the whole, folder by
   folder, and the 100 largest files of the drive. The list fills while Smooth is still looking, which it does only when you ask, and not during a game.
+  The next time the last result is there at once, also after a restart, and is replaced as soon as the new one is ready.
   It deletes nothing; the button at the end of a line shows the file or folder in the Explorer. What Windows keeps to itself is listed as “Not readable”.
 
 ## 0.7.1+4

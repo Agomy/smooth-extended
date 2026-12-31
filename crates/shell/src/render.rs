@@ -620,7 +620,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Answer(1),
             }
         }
-        "space" | "space-files" | "space-search" | "space-dash" | "space-dash-files" | "space-dash-search" => {
+        "space" | "space-files" | "space-search" | "space-old" | "space-dash-old" | "space-dash" | "space-dash-files" | "space-dash-search" => {
             space(st, name);
             if name.contains("dash") {
                 What::Dash(Island::Disk)
@@ -780,7 +780,14 @@ fn space(st: &mut State, name: &str) {
     if name.ends_with("files") {
         s.view = View::Largest;
     }
-    s.at = (!name.ends_with("search")).then_some(14 * 60 + 32);
+    // Of yesterday, while a new search is on its way.
+    let old = name.ends_with("old");
+    s.at = (!name.ends_with("search")).then(|| (st.today().days() - old as i64) * 86400 + (14 * 60 + 32) * 60);
+    if old {
+        let next = std::sync::Arc::new(os::space::Search::new('C'));
+        next.tree().fill(0, [].into_iter(), gb(280.0), 1);
+        s.next = Some((next, 0));
+    }
     s.read(gb(657.0));
     st.space.scan = Some(s);
     st.space.show(Here::Dash, true);
