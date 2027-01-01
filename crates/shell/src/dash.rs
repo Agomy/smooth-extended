@@ -416,7 +416,8 @@ impl App {
                     self.dash_act(monitor, act, r, (x, y));
                 }
             }
-            Ev::Active(_, false) => self.set_field(None),
+            // By now the keyboard may be in a field elsewhere, such as the reply to a message.
+            Ev::Active(_, false) if self.st.field == Some(Field::Files) => self.set_field(None),
             _ => {}
         }
         self.look_closer();

@@ -768,6 +768,10 @@ impl App {
             }
             Act::Dash(true) => {
                 self.close(false);
+                // It would lie on the page about the drives, which still counts as being in front of it.
+                if self.room.as_ref().is_some_and(|r| r.m.id == at.monitor) {
+                    self.close_room();
+                }
                 self.open_dash(at.monitor);
             }
             Act::Dash(false) => self.close_dash(),

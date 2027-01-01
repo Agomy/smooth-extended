@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+6
+
+### Fixed
+
+- A double click on "Move to the Recycle Bin" no longer answers the question that comes up there.
+- While the page about disk space is open, a click into another field, such as the reply to a message, keeps the keyboard there.
+- The dashboard no longer stands still if you open it while that page is on the same screen.
+- The button that brings an update begins empty, not full.
+
 ## 0.7.1+5
 
 ### Added

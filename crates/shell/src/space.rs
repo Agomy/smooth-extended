@@ -9,10 +9,11 @@ use smooth_core::space::{File, Kind, Tree};
 use smooth_platform::space::{self, Search};
 use smooth_platform::stats::{self, Disk};
 use smooth_platform::trash::{self, Refused};
+use smooth_platform::tray;
 use smooth_platform::util;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often what was found so far is shown.
 const EVERY: Duration = Duration::from_millis(400);
@@ -143,6 +144,8 @@ pub struct Space {
     /// Which of `AGES`.
     pub age: usize,
     pub throwing: Option<Throwing>,
+    /// Since when it asks whether that may go.
+    pub asked: Option<Instant>,
     /// The folders that have to stay.
     pub homes: Vec<String>,
 }
@@ -342,6 +345,12 @@ impl Scan {
     }
 }
 
+/// Yes comes up where one has just asked for the question, so the second click of a double click would be the answer. `twice`: how
+/// long after the first one Windows still takes it for one. It counts once the button is let go, a little later.
+fn hasty(since: Duration, twice: Duration) -> bool {
+    since < twice + Duration::from_millis(250)
+}
+
 impl App {
     fn used(&self, letter: char) -> u64 {
         self.st.space.drives.iter().find(|d| d.letter == letter).map_or(0, |d| d.total - d.free)
@@ -412,9 +421,11 @@ impl App {
             Do::Reveal(path) => util::reveal(&path),
             Do::Ask => {
                 if sp.throwing.is_none() && sp.scan.as_ref().and_then(|s| s.chosen.as_ref()).is_some_and(|c| c.may_go) {
-                    sp.throwing = Some(Throwing::Sure);
+                    (sp.throwing, sp.asked) = (Some(Throwing::Sure), Some(Instant::now()));
                 }
             }
+            // The question stays.
+            Do::Throw if sp.asked.is_some_and(|t| hasty(t.elapsed(), tray::double_click_time())) => {}
             Do::Throw => self.throw(),
             Do::Keep => {}
         }
@@ -755,6 +766,12 @@ mod tests {
             }
         }
         Scan::new(search)
+    }
+    #[test]
+    fn a_double_click_is_no_answer() {
+        let ms = Duration::from_millis;
+        assert!(hasty(ms(0), ms(500)) && hasty(ms(600), ms(500)));
+        assert!(!hasty(ms(750), ms(500)));
     }
     #[test]
     fn the_rows_add_up() {
