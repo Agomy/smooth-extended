@@ -11,7 +11,7 @@ use crate::{acts::At, layout};
 use smooth_compose::parts::Lens;
 use smooth_compose::{Bitmap, Gfx, GlassStyle, Layer};
 use smooth_core::color::Color;
-use smooth_core::config::Edge;
+use smooth_core::config::{Edge, Island};
 use smooth_core::{dash, gear, rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::util::{self, Monitor};
@@ -227,6 +227,20 @@ impl Dash {
         let at = self.hit(x, y);
         self.point_at(st, motion, at);
     }
+    /// The program on the line under the pointer.
+    fn pointed(&self) -> Option<String> {
+        self.spot(self.hover?)?.0.about.clone()
+    }
+    /// Paint again what shows the threads of a program.
+    fn show_pointed(&mut self, st: &State, motion: Motion) {
+        let mut parts = std::mem::take(&mut self.parts);
+        let cx = self.cx(st, motion);
+        for s in parts.iter_mut().filter(|s| s.what == What::Dash(Island::Cpu)) {
+            let (what, r) = (s.what.clone(), s.rect);
+            let _ = s.update(&cx, &what, r, topic::CPU, None);
+        }
+        self.parts = parts;
+    }
     fn point_at(&mut self, st: &State, motion: Motion, at: Option<At1>) {
         if at == self.hover {
             return;
@@ -283,7 +297,7 @@ impl App {
         self.set(|c| (c.dashboard.open, c.dashboard.screen) = (true, key));
     }
     pub fn close_dash(&mut self) {
-        self.dash = None;
+        (self.dash, self.st.studied) = (None, None);
         self.st.lists.clear();
         self.set(|c| c.dashboard.open = false);
         self.later(crate::app::Tick::Trim, 5000);
@@ -405,7 +419,18 @@ impl App {
             Ev::Active(_, false) => self.set_field(None),
             _ => {}
         }
+        self.look_closer();
         None
+    }
+    /// Show the threads of the program under the pointer.
+    fn look_closer(&mut self) {
+        let now = self.dash.as_ref().and_then(|d| d.pointed());
+        if now != self.st.studied {
+            self.st.studied = now;
+            if let Some(d) = &mut self.dash {
+                d.show_pointed(&self.st, self.motion);
+            }
+        }
     }
     fn dash_act(&mut self, monitor: isize, act: Act, from: Rect, (x, y): (i32, i32)) {
         // Menus are at home with the bar, which has a scale of its own.
@@ -440,6 +465,8 @@ impl App {
                 let _ = d.refresh(&self.st, self.motion, topic::ALL);
             }
         }
+        // Another program may have come to where the pointer is.
+        self.look_closer();
     }
     /// How long until the dashboard has something to do.
     pub fn tick_dash(&mut self, now: Instant) -> Option<Instant> {

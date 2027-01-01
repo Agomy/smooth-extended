@@ -24,6 +24,9 @@ those who use Smooth: what they will notice, in plain words.
 
 ### Changed
 
+- Point at a program in the processor part of the dashboard, and a card shows its three busiest threads, each with its share of what one thread
+  can do, and what the others do together. So one sees a program that hangs on a single thread while the processor looks idle.
+- The lists say "≈ 1.6 threads" in place of "1.6 of 32 threads", which could be taken for the numbers of two threads.
 - Bars glow everywhere the way they do on the page about disk space: how full drives and video memory are, AI limits, the song, the volume of each app,
   the temperatures of the week, and volume and brightness in the pill. The thick sliders are glass lit from below, and rings have a faint light.
   Without transparency, in high contrast and while power is saved they stay plain.

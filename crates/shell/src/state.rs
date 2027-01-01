@@ -747,6 +747,8 @@ pub struct State {
     pub adapters: Vec<os::stats::Adapter>,
     /// The programs that take the most of something, for the panels that are open.
     pub lists: HashMap<os::stats::By, List>,
+    /// The program whose threads the dashboard shows.
+    pub studied: Option<String>,
     /// The last hour, while the dashboard is open or if it is to be recorded.
     pub past: VecDeque<Moment>,
     /// The name of the processor, once somebody has asked for it.
@@ -907,6 +909,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
+            studied: None,
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             look,

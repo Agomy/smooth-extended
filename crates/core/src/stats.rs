@@ -1,5 +1,5 @@
 //! Which programs take the most: helpers are counted to the app they work for.
-use crate::cores::Thread;
+use crate::cores::{Thread, Work};
 use std::collections::{HashMap, HashSet};
 
 /// A process. Its number alone may soon belong to another one.
@@ -17,8 +17,8 @@ pub struct Process {
     pub cpu: f32,
     pub memory: u64,
     pub gpu: f32,
-    /// How many of its threads have a thread of the processor to themselves, and could use more.
-    pub full: usize,
+    /// What its threads do. Nothing is known before the second look.
+    pub work: Work,
     /// Bytes per second: from and to files, and over the network both ways together.
     pub read: f32,
     pub written: f32,
@@ -46,7 +46,7 @@ pub struct Sample {
     pub exe: String,
     pub cpu: f32,
     pub memory: u64,
-    pub full: usize,
+    pub work: Work,
     pub read: f32,
     pub written: f32,
     pub traffic: f32,
@@ -164,7 +164,7 @@ pub fn top(samples: &[Sample], windows: &HashSet<u32>, n: usize, by: By, gpu: im
         let app = apps.entry(own.exe.to_lowercase()).or_insert_with(|| Process { exe: own.exe.clone(), ..Default::default() });
         app.cpu += s.cpu;
         app.memory += s.memory;
-        app.full += s.full;
+        app.work.join(&s.work);
         app.read += s.read;
         app.written += s.written;
         app.traffic += s.traffic;
@@ -268,12 +268,12 @@ mod tests {
     #[test]
     fn what_helpers_move_counts_to_the_app() {
         let mut all = [sample(10, 1, "a.exe", 0.0, 1), sample(20, 10, "helper.exe", 0.0, 1), sample(30, 1, "b.exe", 0.0, 9), sample(40, 1, "c.exe", 0.0, 5)];
-        (all[0].read, all[1].written, all[1].traffic, all[1].full) = (400.0, 200.0, 5000.0, 2);
+        (all[0].read, all[1].written, all[1].traffic, all[1].work.full) = (400.0, 200.0, 5000.0, 2);
         (all[2].read, all[2].traffic, all[3].traffic) = (9000.0, 6000.0, 100.0);
         let list = |by| top(&all, &HashSet::new(), 9, by, |_| 0.0);
         assert_eq!(list(By::Disk).iter().map(|p| (p.exe.as_str(), p.read, p.written)).collect::<Vec<_>>(), [("b.exe", 9000.0, 0.0), ("a.exe", 400.0, 200.0)]);
         assert_eq!(list(By::Network).iter().map(|p| (p.exe.as_str(), p.traffic)).collect::<Vec<_>>(), [("b.exe", 6000.0), ("a.exe", 5000.0)], "not those that hardly do");
-        assert_eq!(list(By::Cpu).iter().find(|p| p.exe == "a.exe").unwrap().full, 2);
+        assert_eq!(list(By::Cpu).iter().find(|p| p.exe == "a.exe").unwrap().work.full, 2);
     }
     #[test]
     fn nothing_windows_or_the_bar_need_can_be_ended() {

@@ -318,7 +318,7 @@ impl Sampler {
         // The first one is nobody: what the processor does while it does nothing.
         let all: Vec<_> = entries(b, b.as_ptr() as usize).into_iter().filter(|e| e.id.pid != 0).collect();
         // What nobody asks for now would be compared with another moment than the rest the next time.
-        let full = if by.contains(&By::Cpu) {
+        let work = if by.contains(&By::Cpu) {
             self.limits.next(past, &threads(b))
         } else {
             self.limits.clear();
@@ -351,7 +351,7 @@ impl Sampler {
                 exe,
                 cpu,
                 memory: e.memory,
-                full: full.get(&e.id.pid).copied().unwrap_or(0),
+                work: work.get(&e.id.pid).copied().unwrap_or_default(),
                 read,
                 written,
                 traffic: traffic.get(&e.id).map_or(0.0, |v| v[0]),

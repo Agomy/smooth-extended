@@ -1,6 +1,7 @@
 //! The dashboard: everything that is measured, side by side, with its last minutes.
 use super::bar::*;
-use super::widgets::{access_note, days, disk, drain, flow, lasts, parts_bar, room, title, top, LISTED, PAD};
+use super::threads;
+use super::widgets::{access_note, days, disk, drain, flow, lasts, parts_bar, room, title, top, top_threads, LISTED, PAD};
 use crate::space::Do;
 use crate::state::*;
 use crate::ui::*;
@@ -134,7 +135,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
             main(ui, a.cut_top((a.h * 0.25).clamp(92.0, 126.0)), tr("Total load"), s.cpu, past(st, |s| Some(s.cpu)));
             a.cut_top(10.0);
             cores(ui, a);
-            top(ui, side, By::Cpu, room(side.h, By::Cpu, LISTED));
+            top_threads(ui, side, room(side.h, By::Cpu, LISTED));
+            threads::card(ui, a);
         }
         Island::Gpu => {
             let mut t = if upright { a } else { close(ui, a) };

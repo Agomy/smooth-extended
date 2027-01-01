@@ -360,7 +360,7 @@ pub fn parts_bar(ui: &mut Ui, b: Rect, used: u64, total: u64, by: By, n: usize) 
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.
-fn share(v: f32) -> String {
+pub fn share(v: f32) -> String {
     let p = v * 100.0;
     smooth_core::i18n::percent(if p < 9.95 { tenths(p as f64) } else { format!("{p:.0}") })
 }
@@ -432,7 +432,14 @@ fn cores(ui: &mut Ui, mut a: Rect) {
     }
 }
 /// The first `n` programs of a list.
-pub fn top(ui: &mut Ui, mut a: Rect, by: By, n: usize) {
+pub fn top(ui: &mut Ui, a: Rect, by: By, n: usize) {
+    list(ui, a, by, n, false);
+}
+/// The same with the threads of each, which the dashboard shows when one points at it.
+pub fn top_threads(ui: &mut Ui, a: Rect, n: usize) {
+    list(ui, a, By::Cpu, n, true);
+}
+fn list(ui: &mut Ui, mut a: Rect, by: By, n: usize, threads: bool) {
     let (st, c) = (ui.st, ui.c);
     let (memory, network) = (by == By::Memory, by == By::Network);
     let title = match by {
@@ -468,21 +475,24 @@ pub fn top(ui: &mut Ui, mut a: Rect, by: By, n: usize) {
             By::Network => flows(p.traffic),
             By::Disk => flows(p.read + p.written),
         };
-        if let Some(menu) = super::menu::program(p) {
+        let menu = super::menu::program(p);
+        if threads || menu.is_some() {
+            let menu = menu.unwrap_or(Act::None);
             let act = st.windows_of_program(p).first().map_or(menu.clone(), |w| Act::Window(*w));
             let s = ui.spot(all, &name, 11.0, act);
             (s.alt, s.detail) = (menu, says.clone());
+            s.about = threads.then(|| p.exe.clone());
         }
         ui.right(&says, r.cut_right(74.0), 12.5, 600, c.text);
         let mut low = rect(r.x, r.y + 19.0, r.w, 15.0);
         let two = rect(r.x, r.y + 2.0, r.w, 18.0);
         // The share of the whole processor says little about a program that cannot spread its work.
         let used = p.cpu * st.stats.threads as f32;
-        if by == By::Cpu && (used >= 0.95 || p.full > 0) {
-            let s = tr("{} of {} threads").replacen("{}", &tenths(used as f64), 1).replacen("{}", &st.stats.threads.to_string(), 1);
+        if by == By::Cpu && (used >= if threads { 0.05 } else { 0.95 } || p.work.full > 0) {
+            let s = tr("≈ {} threads").replace("{}", &tenths(used as f64));
             ui.text(&s, low.cut_left(ui.p.measure(&s, 11.0, 400) + 8.0), 11.0, 400, c.dim);
-            if p.full > 0 {
-                ui.text(&tr("{} at the limit").replace("{}", &p.full.to_string()), low, 11.0, 600, c.warn);
+            if p.work.full > 0 {
+                ui.text(&tr("{} at the limit").replace("{}", &p.work.full.to_string()), low, 11.0, 600, c.warn);
             }
             r = two;
         }

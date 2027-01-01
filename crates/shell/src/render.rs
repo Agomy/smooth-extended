@@ -124,8 +124,8 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = if name == "dash" || name.starts_with("space") {
-                dash(&gfx, &st, screen, name != "dash")?
+            let (w, h, px) = if matches!(name, "dash" | "dash-threads") || name.starts_with("space") {
+                dash(&gfx, &st, screen, !name.starts_with("dash"))?
             } else {
                 paint(&gfx, &st, &list, open.as_ref(), screen, scale, (scroll, name == "crowd-spread"))?
             };
@@ -186,6 +186,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.tasks.insert(5, Task { id: name.into(), windows: vec![], pinned: false });
             }
             return Some(vec![]);
+        }
+        "dash-threads" => {
+            st.studied = st.list(os::stats::By::Cpu).get(1).map(|p| p.exe.clone());
+            return pick(st, "dash");
         }
         "dash" => return Some(views::dash::PARTS.map(What::Dash).to_vec()),
         // Every state a battery can be in.
@@ -1510,7 +1514,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             if by == os::stats::By::Memory {
                 p.memory *= 8;
             }
-            (p.traffic, p.read, p.written, p.full) = (v * 2.2e5, v * 3.1e7, v * 1.4e6, (n == 1) as usize);
+            (p.traffic, p.read, p.written, p.work) = (v * 2.2e5, v * 3.1e7, v * 1.4e6, Default::default());
+            let busy = p.cpu * 32.0;
+            let first = if n == 1 { 0.97 } else { (busy * 0.3).min(0.84) };
+            [first, (busy - first) * 0.24, (busy - first) * 0.18].into_iter().chain([(busy - first) * 0.58 / 11.0; 11]).for_each(|v| p.work.add(v));
         }
         st.lists.entry(by).or_default().set(list);
     }

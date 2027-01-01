@@ -13,6 +13,7 @@ pub mod settings;
 pub mod space;
 pub mod start;
 pub mod switcher;
+pub mod threads;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
