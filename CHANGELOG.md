@@ -5,6 +5,9 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.2+1
 
+Smooth Extended on top of the original's 0.7.2, with all of its more than 160 repairs. They are listed below, under 0.7.2. Your settings go
+on as they are.
+
 ### Added
 
 - While a device is being charged you see how long it takes until it is full, if the device says how full it is. Once Smooth has seen it being filled up, it goes by that.

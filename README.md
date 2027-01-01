@@ -5,7 +5,7 @@
 ![Dark theme: the panels of the processor, the graphics card, the network and the memory above the bar](docs/images/extended/panels-dark.jpg)
 
 This is a fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the many people who helped, who made nearly everything you see here. It
-is built on version 0.7.1 of the original, adds the things below, follows the releases of the original, and brings its own updates. If something is
+is built on version 0.7.2 of the original, adds the things below, follows the releases of the original, and brings its own updates. If something is
 wrong here, please check that it also happens in the original before you report it there.
 
 ## What this fork adds
