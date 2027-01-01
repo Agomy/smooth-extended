@@ -9,7 +9,7 @@ use smooth_core::i18n::tr;
 use smooth_platform::image::Pixels;
 use smooth_platform::tabs::{self, Tab};
 use smooth_platform::util;
-use smooth_platform::wins::{self, Win};
+use smooth_platform::wins::Win;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -190,8 +190,7 @@ impl App {
     pub fn tab(&mut self, what: Do) {
         match what {
             Do::Show(h, tab) => {
-                self.close(false);
-                wins::activate(h);
+                self.pick_window(h);
                 util::thread("tab", move || {
                     tabs::show(h, tab);
                 });

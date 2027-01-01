@@ -109,6 +109,8 @@ pub struct Sampler {
     cards: Cards,
     utility: Option<Utility>,
     clock: Option<Clock>,
+    /// As they were when somebody last looked.
+    disks: Vec<Disk>,
 }
 
 /// Idle time and clock of a drive, and the bytes read from it and written to it.
@@ -242,12 +244,14 @@ impl Sampler {
         let now = Instant::now();
         let secs = self.net_at.replace(now).map_or(0.0, |at| (now - at).as_secs_f64());
         let (down, up) = self.net.speed(traffic, secs);
-        let mut list = if ask.disks { disks() } else { vec![] };
+        // An island that had no room for a moment comes back with what it showed, not with 0 KB.
+        let mut list = if ask.disks { disks() } else { std::mem::take(&mut self.disks) };
         if ask.disk_activity && !list.is_empty() {
             self.activity(&mut list);
         } else {
             self.drives.clear();
         }
+        self.disks = list.clone();
         let gpus = if ask.gpu {
             self.cards.sample(ask.celsius, &ask.card)
         } else {
@@ -617,5 +621,16 @@ mod tests {
         assert!((own.read * secs).min(own.written * secs) >= (7 << 20) as f32, "{own:?}");
         let mut b = vec![];
         assert!(threads(system(PROCESSES, &mut b)).iter().any(|t| t.pid == me && t.used > 0 && t.started > 0));
+    }
+    #[test]
+    fn disks_nobody_looks_at_keep_their_last_reading() {
+        let seen = vec![Disk { letter: 'C', free: 5 << 30, total: 9 << 30, ..Default::default() }];
+        let mut s = Sampler { disks: seen.clone(), ..Default::default() };
+        // Twice: the reading is not handed out once and then lost.
+        for _ in 0..2 {
+            assert_eq!(s.sample(&Ask::default()).disks, seen);
+        }
+        // Looked at again, they are read anew, and a drive that is gone is gone.
+        assert!(s.sample(&Ask { disks: true, ..Default::default() }).disks.iter().all(|d| d.total != 9 << 30));
     }
 }

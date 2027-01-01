@@ -21,9 +21,13 @@ pub fn off(st: &State, monitor: isize) -> f32 {
         st.distance_on(monitor)
     }
 }
+/// How far the windows stay from the bar. One that is right at the edge of the screen touches them too.
+fn air(st: &State, monitor: isize) -> f32 {
+    off(st, monitor).min(4.0)
+}
 /// How deep the strip is that is kept free for the bar.
 pub fn strip(st: &State, monitor: isize) -> f32 {
-    off(st, monitor) + bar::PILL_H + if st.form_on(monitor) == Form::Full { 0.0 } else { 4.0 }
+    off(st, monitor) + bar::PILL_H + air(st, monitor)
 }
 /// Between two islands of a row.
 pub fn gap(st: &State, monitor: isize) -> f32 {
@@ -115,7 +119,7 @@ pub fn more_apps(st: &State, sh: &Shared, mut ctx: Ctx) -> bool {
 }
 /// How far the islands move towards the edge to lie in the middle of the strip, when that is one piece of glass.
 pub fn sink(st: &State, monitor: isize) -> f32 {
-    ((st.distance_on(monitor) - 4.0) / 2.0).round()
+    ((st.distance_on(monitor) - st.distance_on(monitor).min(4.0)) / 2.0).round()
 }
 
 /// Whether the islands go from right to left, as the taskbar of Windows does in such a language. An upright bar stays on the
@@ -317,8 +321,11 @@ pub fn anchored(what: &What, from: Rect, places: &[(Island, Rect)]) -> Rect {
 /// Islands that are switched on and find no room on a screen.
 pub fn no_room(st: &State, sh: &Shared, mut ctx: Ctx) -> Vec<Island> {
     let there = islands(st, sh, &mut ctx, None);
-    let empty = |i: Island| matches!(i, Island::Tray | Island::Gear) && st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
-    st.islands_on(ctx.monitor).filter(|i| !empty(*i) && !there.iter().any(|t| t.0 == *i)).collect()
+    let none = |i: Island| st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
+    let (empty_tray, empty_gear) = (none(Island::Tray), none(Island::Gear));
+    let idle_pill = st.pill_away(ctx.monitor);
+    let on = st.islands_on(ctx.monitor).filter(|i| *i != Island::Gear || !empty_gear);
+    smooth_core::layout::missing_islands(on, |i| there.iter().any(|t| t.0 == i), empty_tray, idle_pill)
 }
 /// Where along the bar a pill of that length goes when it comes out without the others: into the middle, or to its end.
 pub fn alone(st: &State, ctx: Ctx, len: f32) -> f32 {
@@ -360,11 +367,18 @@ fn within(ctx: Ctx, r: Rect) -> Rect {
     rect(near(r.x, ctx.w - r.w), near(r.y, ctx.h - r.h), r.w, r.h)
 }
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
+    popover_at(st, ctx, from.center_point(), size)
+}
+/// A floating panel centred on the screen along the bar.
+pub fn popover_middle(st: &State, ctx: Ctx, size: (f32, f32)) -> Rect {
+    popover_at(st, ctx, (ctx.w / 2.0, ctx.h / 2.0), size)
+}
+fn popover_at(st: &State, ctx: Ctx, from: (f32, f32), size: (f32, f32)) -> Rect {
     let (edge, inset) = (st.cfg.bar.edge, inset(st, ctx.monitor));
     let ((width, height), (len, deep)) = (edge.turn((ctx.w, ctx.h)), edge.turn(size));
     let len = len.min((width - 2.0 * MARGIN).max(1.0));
     let deep = deep.min((height - inset - MARGIN).max(1.0));
-    let at = (edge.turn(from.center_point()).0 - len / 2.0).clamp(MARGIN, (width - len - MARGIN).max(MARGIN));
+    let at = (edge.turn(from).0 - len / 2.0).clamp(MARGIN, (width - len - MARGIN).max(MARGIN));
     edge.place((ctx.w, ctx.h), Seat { at, len, off: inset, deep })
 }
 
@@ -1000,6 +1014,8 @@ mod tests {
                     spread(&mut st);
                     st.cfg.bar.put(Island::Pill, Some(place));
                     st.cfg.bar.edge = edge;
+                    // Whatever little it says at rest.
+                    st.cfg.pill.at_rest = AtRest::Dot;
                     let rest = islands(&st, &sh, &mut ctx, None);
                     st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
                     let told = islands(&st, &sh, &mut ctx, None);
@@ -1105,6 +1121,23 @@ mod tests {
         assert!(lost.contains(&Island::Github) && lost.iter().all(|i| !i.fixed() && *i != Island::Tray), "{lost:?}");
     }
     #[test]
+    fn an_idle_hidden_pill_does_not_raise_a_space_warning() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(2560.0, 1440.0);
+        st.cfg.pill.at_rest = AtRest::Nothing;
+        for edge in Edge::ALL.iter().copied() {
+            st.cfg.bar.edge = edge;
+            assert!(st.pill_away(ctx.monitor));
+            assert!(!islands(&st, &sh, &mut ctx, None).iter().any(|i| i.0 == Island::Pill));
+            assert!(!no_room(&st, &sh, ctx).contains(&Island::Pill));
+        }
+        st.cfg.pill.at_rest = AtRest::Greeting;
+        assert!(!st.pill_away(ctx.monitor));
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|i| i.0 == Island::Pill));
+        assert!(!no_room(&st, &sh, ctx).contains(&Island::Pill));
+    }
+
+    #[test]
     fn the_bar_keeps_its_distance() {
         let sh = shared();
         for distance in [0.0, 8.0, 24.0] {
@@ -1118,7 +1151,8 @@ mod tests {
                 let pill = seat(v.iter().find(|i| i.0 == Island::Pill).unwrap().1);
                 let last = edge.turn((ctx.w, ctx.h)).0 - seat(v[v.len() - 1].1).end();
                 assert_eq!((pill.off, seat(v[0].1).at, last), (distance, distance, distance), "{edge:?}");
-                assert_eq!(strip(&st, 0) - pill.far(), 4.0, "the windows end just above it");
+                assert_eq!(strip(&st, 0) - pill.far(), if distance == 0.0 { 0.0 } else { 4.0 }, "the windows end just above it");
+                assert!(sink(&st, 0) >= 0.0, "it never leaves the edge");
             }
         }
     }

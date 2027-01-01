@@ -418,7 +418,9 @@ impl App {
                 sp.age = n;
                 self.read_space();
             }
-            Do::Reveal(path) => util::reveal(&path),
+            Do::Reveal(path) => {
+                util::reveal(&path);
+            }
             Do::Ask => {
                 if sp.throwing.is_none() && sp.scan.as_ref().and_then(|s| s.chosen.as_ref()).is_some_and(|c| c.may_go) {
                     (sp.throwing, sp.asked) = (Some(Throwing::Sure), Some(Instant::now()));

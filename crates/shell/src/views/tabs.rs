@@ -1,6 +1,6 @@
 //! The windows of an app side by side. One with several tabs is a stack: pointed at, it shows a strip for each of them, and below the
 //! picture of the one that is pointed at. Nothing moves while it opens, so the room for the strips is there from the start.
-use super::widgets::{abreast, picture, preview, PREVIEW};
+use super::widgets::{abreast, picture, plays, preview, PREVIEW};
 use crate::state::*;
 use crate::tabs::{Do, Tile};
 use crate::ui::*;
@@ -83,9 +83,9 @@ pub fn draw(ui: &mut Ui, id: &str, height: f32, player: Option<&Player>) {
             }
             let t = Tile { win: c.win, tab: None };
             ui.spot(c.r, t.title(), 15.0, t.show()).role = Role::Radio(on);
-            preview(ui, &t, c.r, true, player);
+            preview(ui, &t, c.r, true, player.filter(|_| plays(st, id, c.win)));
         } else {
-            stack(ui, c, on, alone, player);
+            stack(ui, c, on, alone, player.filter(|_| plays(st, id, c.win)));
         }
     }
 }
