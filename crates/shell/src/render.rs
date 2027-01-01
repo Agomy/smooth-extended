@@ -1126,6 +1126,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
                 p.fill_gradient(bar, 0.95, &[(0.0, far(h / r.h)), (0.5, core), (1.0, far(h / r.h))], false);
             }
         }
+        out.runs.iter().for_each(|r| r.still(p));
         if let Some(d) = out.deck {
             views::front(&mut Ui::new(p, st, ctx), w, d);
             p.mirror(false);

@@ -428,9 +428,12 @@ pub fn battery_ring(ui: &mut Ui, r: Rect, d: &Device, radius: f32) {
     };
     let b = d.charge;
     let col = if b.charging { c.good } else { charge_ink(&c, d, c.accent) };
-    light::ring(ui, (r.cx(), r.cy()), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
+    let lit = b.charging && super::charging::ring(ui, (r.cx(), r.cy()), radius, 2.4 * k, &b);
+    if !lit {
+        light::ring(ui, (r.cx(), r.cy()), radius, 2.4 * k, b.percent.map_or(1.0, |p| p as f32 / 100.0), col, c.track);
+    }
     ui.p.icon(glyph, r, 11.0 * k, c.text);
-    if b.charging {
+    if b.charging && !lit {
         let (x, y) = (r.cx() + 8.0 * k, r.cy() + 8.0 * k);
         ui.p.circle(x, y, 5.0 * k, c.good);
         ui.p.icon(g::BOLT, rect(x, y, 0.0, 0.0).inset(-5.0 * k, -5.0 * k), 7.0 * k, Color::BLACK);

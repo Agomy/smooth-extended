@@ -1,6 +1,7 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod answers;
 pub mod bar;
+pub mod charging;
 pub mod clips;
 pub mod dash;
 pub mod home;

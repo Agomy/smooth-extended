@@ -470,6 +470,7 @@ pub struct Page {
     focus: Option<Frame>,
     caret: Option<Caret>,
     wave: Option<(Rect, (Color, Color), Wave)>,
+    runs: smooth_compose::charge::Flows,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
     deck: Option<(Deck, Layer)>,
@@ -507,6 +508,7 @@ impl Page {
             focus: None,
             caret: None,
             wave: None,
+            runs: Default::default(),
             marquee: None,
             verse: None,
             deck: None,
@@ -738,6 +740,7 @@ impl Page {
                 }
             }
         }
+        self.runs.set(cx.gfx, &kids, &self.out.runs, k)?;
         match self.out.marquee.clone() {
             Some((r, t, s)) => {
                 let r = px(r, k);

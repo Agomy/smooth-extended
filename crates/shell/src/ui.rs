@@ -317,6 +317,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    /// Light that runs in rings.
+    pub runs: Vec<smooth_compose::charge::Run>,
     /// Light along the edge of the glass.
     pub glow: Option<smooth_compose::Light>,
     pub deck: Option<Deck>,
@@ -343,6 +345,7 @@ impl Out {
         self.pin_cells.iter_mut().chain(&mut self.leaves).chain(&mut self.caret).chain(&mut self.centre).for_each(flip);
         self.body.iter_mut().chain(&mut self.day).chain(&mut self.ring).for_each(|b| flip(&mut b.0));
         self.wave.iter_mut().for_each(|w| flip(&mut w.0));
+        self.runs.iter_mut().for_each(|r| r.at.0 = w - r.at.0);
         self.deck.iter_mut().for_each(|d| [&mut d.front, &mut d.all].into_iter().for_each(flip));
         self.marquee.iter_mut().chain(&mut self.verse).for_each(|t| flip(&mut t.0));
         if let (Some(z), Some((r, _))) = (&mut self.zoom, self.body) {

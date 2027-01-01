@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.1+7
+
+### Changed
+
+- While a device is being charged its ring glows, and light runs along it as far as it is full. That takes the place of the small bolt.
+
 ## 0.7.1+6
 
 ### Fixed
