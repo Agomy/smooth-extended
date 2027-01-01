@@ -250,6 +250,7 @@ Looking for networks… = Ricerca reti…
 Devices = Dispositivi
 hour|hours = ora|ore
 minute|minutes = minuto|minuti
+tab|tabs = scheda|schede
 Headset = Cuffie con microfono
 Earbuds = Auricolari
 Controller = Controller

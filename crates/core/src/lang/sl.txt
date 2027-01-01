@@ -257,6 +257,7 @@ Looking for networks… = Iskanje omrežij…
 Devices = Naprave
 hour|hours = ura|uri|ure|ur
 minute|minutes = minuta|minuti|minute|minut
+tab|tabs = zavihek|zavihka|zavihki|zavihkov
 Headset = Slušalke z mikrofonom
 Earbuds = Ušesne slušalke
 Controller = Kontroler

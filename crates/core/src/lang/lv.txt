@@ -257,6 +257,7 @@ Looking for networks… = Meklē tīklus…
 Devices = Ierīces
 hour|hours = stunda|stundas
 minute|minutes = minūte|minūtes
+tab|tabs = cilne|cilnes
 Headset = Austiņas ar mikrofonu
 Earbuds = Ieliekamās austiņas
 Controller = Kontrolieris

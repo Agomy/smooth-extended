@@ -256,6 +256,7 @@ Looking for networks… = Желілер ізделуде…
 Devices = Құрылғылар
 hour|hours = сағат
 minute|minutes = минут
+tab|tabs = қойынды
 Headset = Гарнитура
 Earbuds = Құлаққап
 Controller = Контроллер

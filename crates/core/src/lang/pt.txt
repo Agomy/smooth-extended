@@ -255,6 +255,7 @@ Looking for networks… = Procurando redes…
 Devices = Dispositivos
 hour|hours = hora|horas
 minute|minutes = minuto|minutos
+tab|tabs = separador|separadores
 Headset = Headset
 Earbuds = Fones de ouvido
 Controller = Controle

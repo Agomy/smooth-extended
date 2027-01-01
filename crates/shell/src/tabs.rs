@@ -2,6 +2,7 @@
 use crate::app::{App, Tick};
 use crate::jobs::Msg;
 use crate::state::*;
+use crate::ui::Ctx;
 use crate::views::topic;
 use smooth_compose::Bitmap;
 use smooth_core::i18n::tr;
@@ -32,6 +33,10 @@ pub struct Book {
     pub of: HashMap<isize, Vec<Tab>>,
     /// How they looked the last time. For a minimized window there is nothing newer.
     pub pictures: HashMap<isize, Rc<Bitmap>>,
+    /// The window that is pointed at, and which of its tabs. That one shows all it has.
+    pub over: Option<(isize, isize)>,
+    /// How many tabs of it are above those that have room, if somebody has turned the wheel.
+    pub from: Option<usize>,
     busy: bool,
     /// Something has changed while they were read.
     again: bool,
@@ -45,10 +50,6 @@ impl Tile<'_> {
     pub fn title(&self) -> &str {
         self.tab.map_or(&self.win.title, |t| &t.title)
     }
-    /// Whether the window looks like this right now.
-    pub fn front(&self) -> bool {
-        self.tab.is_none_or(|t| t.front)
-    }
     pub fn show(&self) -> Act {
         self.tab.map_or(Act::Window(self.win.hwnd), |t| Act::Folder(Do::Show(self.win.hwnd, t.id)))
     }
@@ -58,14 +59,10 @@ impl Tile<'_> {
 }
 
 impl State {
-    /// The windows of an app on that screen, and in place of those with several tabs, these.
-    pub fn tiles(&self, id: &str, monitor: isize) -> Vec<Tile<'_>> {
-        let tabs = |win: &Win| self.tabs.of.get(&win.hwnd).filter(|t| t.len() > 1);
-        let each = |win| match tabs(win) {
-            Some(all) => all.iter().map(|t| Tile { win, tab: Some(t) }).collect(),
-            None => vec![Tile { win, tab: None }],
-        };
-        self.windows_on(id, monitor).into_iter().flat_map(each).collect()
+    /// The windows of an app on that screen, each with its tabs if it has several.
+    pub fn stacks(&self, id: &str, monitor: isize) -> Vec<(&Win, &[Tab])> {
+        let tabs = |win: &Win| self.tabs.of.get(&win.hwnd).filter(|t| t.len() > 1).map_or(&[][..], |t| t);
+        self.windows_on(id, monitor).into_iter().map(|w| (w, tabs(w))).collect()
     }
     /// The window that a picture shows, if it is the window as it is now.
     pub fn whole(&self, act: &Act) -> Option<isize> {
@@ -157,6 +154,39 @@ impl App {
             self.look_at_tabs(&id, false);
         }
     }
+    /// The pointer or the keyboard is on that in the list of windows. Nothing: between two things there, which changes nothing.
+    pub fn over_tabs(&mut self, inside: bool, act: Option<&Act>) {
+        let old = self.st.tabs.over;
+        let new = match act.filter(|_| inside) {
+            Some(Act::Folder(Do::Show(h, tab) | Do::Close(h, tab))) => Some((*h, *tab)),
+            None if inside => old,
+            _ => None,
+        };
+        if new == old {
+            return;
+        }
+        if new.map(|n| n.0) != old.map(|o| o.0) {
+            self.st.tabs.from = None;
+        }
+        self.st.tabs.over = new;
+        self.dirty |= topic::APPS;
+    }
+    /// The wheel turns over the list of windows. Returns whether there were tabs to turn.
+    pub fn turn_tabs(&mut self, ctx: Ctx, height: f32, steps: isize) -> bool {
+        let Some(What::Windows(id)) = self.panel().cloned() else { return false };
+        let st = &self.st;
+        let all = crate::views::tabs::cells(st, ctx, &id, height);
+        let Some(c) = all.iter().find(|c| all.len() == 1 || st.tabs.over.is_some_and(|o| o.0 == c.win.hwnd)) else { return false };
+        let last = c.tabs.len() - c.fits;
+        if last == 0 {
+            return false;
+        }
+        let from = Some(c.from(st.tabs.from).saturating_add_signed(steps).min(last));
+        if std::mem::replace(&mut self.st.tabs.from, from) != from {
+            self.dirty |= topic::APPS;
+        }
+        true
+    }
     pub fn tab(&mut self, what: Do) {
         match what {
             Do::Show(h, tab) => {
@@ -189,18 +219,14 @@ mod tests {
     }
 
     #[test]
-    fn a_window_with_tabs_has_a_picture_for_each() {
+    fn a_window_with_tabs_is_worth_a_look() {
         let mut st = with_tabs();
         st.cfg.bar.previews = smooth_core::config::Previews::Several;
         let m = st.wins[0].monitor;
-        let list = st.tiles("explorer", m);
-        assert_eq!(list.iter().map(|t| (t.title(), t.front())).collect::<Vec<_>>(), [("Music", false), ("Pictures", true)]);
-        assert!(matches!((list[0].show(), list[0].close()), (Act::Folder(Do::Show(5, 7)), Act::Folder(Do::Close(5, 7)))));
-        assert!(matches!((list[1].show(), list[1].close()), (Act::Folder(Do::Show(5, 8)), Act::Folder(Do::Close(5, 8)))));
+        assert!(matches!(&st.stacks("explorer", m)[..], [(w, [a, b])] if w.hwnd == 5 && (a.id, b.id) == (7, 8)));
         assert!(st.previewed("explorer", m), "one window, but something to choose from");
         st.tabs.of.clear();
-        let one = st.tiles("explorer", m);
-        assert!(matches!((one.len(), one[0].show(), one[0].close()), (1, Act::Window(5), Act::CloseWindow(5))));
+        assert!(matches!(&st.stacks("explorer", m)[..], [(_, [])]));
         assert!(!st.previewed("explorer", m));
     }
     #[test]

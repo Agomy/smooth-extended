@@ -257,6 +257,7 @@ Looking for networks… = Hľadajú sa siete…
 Devices = Zariadenia
 hour|hours = hodina|hodiny|hodín
 minute|minutes = minúta|minúty|minút
+tab|tabs = karta|karty|kariet
 Headset = Náhlavná súprava
 Earbuds = Slúchadlá do uší
 Controller = Ovládač

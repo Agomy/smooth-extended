@@ -255,6 +255,7 @@ Looking for networks… = Söker efter nätverk…
 Devices = Enheter
 hour|hours = timme|timmar
 minute|minutes = minut|minuter
+tab|tabs = flik|flikar
 Headset = Headset
 Earbuds = Öronsnäckor
 Controller = Handkontroll

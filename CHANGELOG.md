@@ -8,8 +8,9 @@ those who use Smooth: what they will notice, in plain words.
 ### Added
 
 - While a device is being charged you see how long it takes until it is full, if the device says how full it is. Once Smooth has seen it being filled up, it goes by that.
-- The tabs of Explorer are among the pictures of its windows when you point at its icon, each with the name of its folder. A click leads right to
-  that tab, and it can be closed there too. Only the tab in front is a live picture, the others show what was there when you pointed.
+- A window of Explorer with several tabs is a stack when you point at its icon. Point at it and it shows a strip for each tab, with the name of
+  its folder, and below what is in it. A click leads right to that tab, and each can be closed there too. Only the tab in front is a live picture,
+  the others show what was there when you pointed. With more than eight tabs the wheel brings the others.
 
 ### Changed
 

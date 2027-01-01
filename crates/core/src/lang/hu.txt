@@ -252,6 +252,7 @@ Looking for networks… = Hálózatok keresése…
 Devices = Eszközök
 hour|hours = óra
 minute|minutes = perc
+tab|tabs = lap
 Headset = Mikrofonos fejhallgató
 Earbuds = Fülhallgató
 Controller = Kontroller

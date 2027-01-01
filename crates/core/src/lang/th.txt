@@ -256,6 +256,7 @@ Looking for networks… = กำลังค้นหาเครือข่า
 Devices = อุปกรณ์
 hour|hours = ชั่วโมง
 minute|minutes = นาที
+tab|tabs = แท็บ
 Headset = ชุดหูฟัง
 Earbuds = หูฟังเอียร์บัด
 Controller = จอยเกม

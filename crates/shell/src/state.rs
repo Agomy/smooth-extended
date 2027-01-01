@@ -1393,7 +1393,7 @@ impl State {
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     /// Whether somebody who points at this app gets to see its windows.
     pub fn previewed(&self, id: &str, monitor: isize) -> bool {
-        let n = self.tiles(id, monitor).len();
+        let n: usize = self.stacks(id, monitor).iter().map(|s| s.1.len().max(1)).sum();
         match self.cfg.bar.previews {
             Previews::Always => n > 0,
             Previews::Several => n > 1,

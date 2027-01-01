@@ -256,6 +256,7 @@ Looking for networks… = Netwerken zoeken…
 Devices = Apparaten
 hour|hours = uur|uur
 minute|minutes = minuut|minuten
+tab|tabs = tabblad|tabbladen
 Headset = Headset
 Earbuds = Oordopjes
 Controller = Controller

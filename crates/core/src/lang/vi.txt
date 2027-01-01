@@ -256,6 +256,7 @@ Looking for networks… = Đang tìm kiếm mạng…
 Devices = Thiết bị
 hour|hours = giờ
 minute|minutes = phút
+tab|tabs = thẻ
 Headset = Tai nghe có micrô
 Earbuds = Tai nghe nhét tai
 Controller = Tay cầm

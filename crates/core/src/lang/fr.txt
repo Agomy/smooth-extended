@@ -257,6 +257,7 @@ Looking for networks… = Recherche de réseaux…
 Devices = Appareils
 hour|hours = heure|heures
 minute|minutes = minute|minutes
+tab|tabs = onglet|onglets
 Headset = Casque-micro
 Earbuds = Écouteurs
 Controller = Manette

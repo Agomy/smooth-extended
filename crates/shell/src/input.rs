@@ -460,6 +460,9 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
         }
+        if matches!(self.panel(), Some(What::Windows(_))) {
+            self.over_tabs(matches!(hit, Some((_, Slot::Pop, _))), spot.as_ref().map(|s| &s.act));
+        }
         self.previews(hit, spot.map(|s| (s.act, s.tip)));
         match peek_change(self.peeked, self.peek_target().map(|t| t.0), self.peek_panel_hovered()) {
             Peek::Wait => self.after(Tick::Peek, 400),
@@ -1249,6 +1252,14 @@ impl App {
             }
             return;
         }
+        if slot == Slot::Pop && matches!(self.panel(), Some(What::Windows(_))) {
+            let (ctx, height) = (self.screens[n].ctx, self.screens[n].surface(slot).map_or(0.0, |s| s.rect.h));
+            let before = self.turned + turn.delta;
+            if self.turn_tabs(ctx, height, -(before / 120) as isize) {
+                self.turned = before % 120;
+                return;
+            }
+        }
         let leaves = self.screens[n].surface(slot).filter(|s| s.page.out.leaves.zip(s.local(x, y)).is_some_and(|(r, (x, y))| r.contains(x, y)));
         if let Some(whole) = leaves.map(|s| s.what == What::Calendar || self.st.month) {
             self.turned += turn.delta;
@@ -1805,6 +1816,9 @@ impl App {
             if let Some(n) = self.index(w) {
                 let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.focus(cx, &s.what.clone(), Some(p)));
                 self.focus_name = self.screens[n].spot(slot, p).map(|s| s.0.label.clone()).unwrap_or_default();
+                if let Some(act @ Act::Folder(_)) = self.screens[n].spot(slot, p).map(|s| s.0.act.clone()) {
+                    self.over_tabs(true, Some(&act));
+                }
             }
         }
         crate::uia::focused(self);
@@ -1857,6 +1871,13 @@ impl App {
             // Once a window has closed, there is another one at the same place.
             let over = self.hover.and_then(|(w, s, p)| window_of(&self.screens[self.index(w)?].spot(s, p?)?.0.act));
             if over != self.st.pointed {
+                self.hover = None;
+            }
+        }
+        if let (Some((_, over)), Some(What::Windows(_))) = (self.st.tabs.over, self.panel()) {
+            // A stack has opened under the pointer: what is there now has the same number, but is another tab.
+            let on = self.hover.and_then(|(w, s, p)| window_of(&self.screens[self.index(w)?].spot(s, p?)?.0.act));
+            if on.is_some_and(|t| t != over) {
                 self.hover = None;
             }
         }

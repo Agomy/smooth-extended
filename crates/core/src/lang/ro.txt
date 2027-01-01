@@ -253,6 +253,7 @@ Looking for networks… = Se caută rețele…
 Devices = Dispozitive
 hour|hours = oră|ore|de ore
 minute|minutes = minut|minute|de minute
+tab|tabs = filă|file|de file
 Headset = Căști cu microfon
 Earbuds = Căști intraauriculare
 Controller = Controler

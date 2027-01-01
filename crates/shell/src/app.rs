@@ -3112,6 +3112,7 @@ impl App {
         self.watch(None);
         self.show_focus(None);
         self.soft = false;
+        (self.st.tabs.over, self.st.tabs.from) = (None, None);
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);

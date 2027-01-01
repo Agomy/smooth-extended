@@ -256,6 +256,7 @@ Looking for networks… = Пошук мереж…
 Devices = Пристрої
 hour|hours = година|години|годин
 minute|minutes = хвилина|хвилини|хвилин
+tab|tabs = вкладка|вкладки|вкладок
 Headset = Гарнітура
 Earbuds = Вкладиші
 Controller = Геймпад

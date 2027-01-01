@@ -257,6 +257,7 @@ Looking for networks… = Ieškoma tinklų…
 Devices = Įrenginiai
 hour|hours = valanda|valandos|valandų
 minute|minutes = minutė|minutės|minučių
+tab|tabs = kortelė|kortelės|kortelių
 Headset = Ausinės su mikrofonu
 Earbuds = Ausinukai
 Controller = Pultelis

@@ -254,6 +254,7 @@ Looking for networks… = 正在尋找網路…
 Devices = 裝置
 hour|hours = {} 小時
 minute|minutes = {} 分鐘
+tab|tabs = {} 個分頁
 Headset = 耳機麥克風
 Earbuds = 耳塞式耳機
 Controller = 控制器

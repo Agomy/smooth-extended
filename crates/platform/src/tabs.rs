@@ -145,11 +145,19 @@ pub fn show(h: isize, tab: isize) -> bool {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    let mut before = in_front(h);
     // Two folders can have the same name. Only the window itself tells whether it was the right one.
     for e in all.iter().filter(|e| unsafe { e.CurrentName() }.is_ok_and(|n| n == title.as_str())) {
-        let picked = unsafe { e.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId).and_then(|p| p.Select()) };
-        if picked.is_ok() && wait(|| in_front(h) == Some(tab), Duration::from_millis(400)) {
-            return true;
+        let Ok(item) = (unsafe { e.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) }) else { continue };
+        // That one is in front already, so it is not the one.
+        if unsafe { item.CurrentIsSelected() }.is_ok_and(|on| on.as_bool()) {
+            continue;
+        }
+        if unsafe { item.Select() }.is_ok() && wait(|| in_front(h) != before, Duration::from_millis(400)) {
+            if in_front(h) == Some(tab) {
+                return true;
+            }
+            before = in_front(h);
         }
     }
     false
@@ -197,7 +205,7 @@ mod tests {
         println!("{:?} {:?}", names(h), t.elapsed());
         for tab in of(h).iter().filter(|t| !t.front) {
             println!("{:?} {:?}", picture(h, tab.id), t.elapsed());
-            println!("shown: {} {:?}", show(h, tab.id), t.elapsed());
+            println!("shown {}: {} {:?}", tab.id, show(h, tab.id), t.elapsed());
         }
         println!("{:?}", of(h));
     }

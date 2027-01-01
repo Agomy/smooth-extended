@@ -281,6 +281,8 @@ pub struct Overlay {
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
+    /// The panel they are in, and since when.
+    thumbs_in: Option<(What, Instant)>,
     strip: Option<Strip>,
     strip_tries: u8,
     pub bar: Vec<(Island, Surface)>,
@@ -378,6 +380,7 @@ impl Overlay {
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             thumbs_for: vec![],
+            thumbs_in: None,
             strip: None,
             strip_tries: 0,
             bar: vec![],
@@ -1126,7 +1129,17 @@ impl Overlay {
         let list = self.wanted_pictures();
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
-        let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };
+        let what = self.pop.as_ref().map(|s| s.what.clone());
+        if self.thumbs_in.as_ref().map(|t| &t.0) != what.as_ref() {
+            self.thumbs_in = what.map(|w| (w, now));
+        }
+        // From one tab of a window to another nothing travels.
+        let rests = there.is_zero() && matches!(&self.thumbs_in, Some((What::Windows(_), t)) if now - *t > motion.popover());
+        let delay = match () {
+            _ if self.sheet.is_some() => motion.content_out() / 2,
+            _ if rests => Duration::ZERO,
+            _ => motion.popover().max(there),
+        };
         match plan_thumbs(&list, self.thumbs.shows(&list), self.thumbs_at, &self.thumbs_for, now, delay) {
             ThumbPlan::Clear => {
                 self.thumbs.clear();

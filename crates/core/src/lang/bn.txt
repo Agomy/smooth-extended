@@ -254,6 +254,7 @@ Looking for networks… = নেটওয়ার্ক খোঁজা হচ�
 Devices = ডিভাইস
 hour|hours = ঘণ্টা
 minute|minutes = মিনিট
+tab|tabs = ট্যাব
 Headset = হেডসেট
 Earbuds = ইয়ারবাড
 Controller = কন্ট্রোলার

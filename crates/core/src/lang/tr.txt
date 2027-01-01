@@ -255,6 +255,7 @@ Looking for networks… = Ağlar aranıyor…
 Devices = Cihazlar
 hour|hours = saat
 minute|minutes = dakika
+tab|tabs = sekme
 Headset = Mikrofonlu kulaklık
 Earbuds = Kulak içi kulaklık
 Controller = Oyun kolu

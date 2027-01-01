@@ -254,6 +254,7 @@ Looking for networks… = 正在查找网络…
 Devices = 设备
 hour|hours = {} 小时
 minute|minutes = {} 分钟
+tab|tabs = {} 个标签页
 Headset = 头戴式耳机
 Earbuds = 耳塞
 Controller = 手柄

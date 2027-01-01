@@ -39,7 +39,7 @@ const WARN: f32 = 58.0;
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
 /// How many windows of an app stand next to each other: not so many that they cover the icon at an upright bar.
-fn abreast(st: &State, ctx: Ctx) -> usize {
+pub fn abreast(st: &State, ctx: Ctx) -> usize {
     if st.cfg.bar.edge.upright() {
         (((ctx.w - crate::layout::strip(st, ctx.monitor) - 36.0) / 236.0) as usize).clamp(1, 4)
     } else {
@@ -52,10 +52,9 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Weather => (400.0, WEATHER + forecast(st, max) as f32 * FORECAST),
         What::Windows(id) => {
-            let n = st.tiles(id, ctx.monitor).len().max(1);
-            let most = abreast(st, ctx);
+            let (w, h) = super::tabs::size(st, ctx, id);
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
-            (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
+            (w, (h + keys).min(max))
         }
         What::Widget(i) => match i {
             Island::Memory => (340.0, (PAD * 2.0 + 30.0 + 92.0 + LIST_HEAD + (TOP + 1) as f32 * ROW).min(max)),
@@ -931,7 +930,6 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
 /// All windows of one app, as live pictures, and the tabs in them.
 fn app_windows(ui: &mut Ui, id: &str) {
     let st = ui.st;
-    let list = st.tiles(id, ui.ctx.monitor);
     let mut area = ui.p.area();
     let player = preview_player(st, id);
     if let Some(p) = player {
@@ -940,22 +938,10 @@ fn app_windows(ui: &mut Ui, id: &str) {
         let toggle = if p.playing { Button::Pause } else { Button::Play };
         super::home::transport_keys(ui, keys, p.playing, p.can_prev.then(|| cmd(Button::Previous)), p.can_play_pause.then(|| cmd(toggle)), p.can_next.then(|| cmd(Button::Next)));
     }
-    let most = abreast(st, ui.ctx);
-    let rows = list.len().div_ceil(most).max(1);
-    let step = ((area.h - 20.0) / rows as f32).min(176.0);
-    for (n, t) in list.iter().enumerate() {
-        let r = rect(13.0 + (n % most) as f32 * 236.0, 13.0 + (n / most) as f32 * step, PREVIEW.0, step - 6.0);
-        let on = t.win.hwnd == st.active && t.front();
-        if on {
-            ui.chosen(r, 15.0, 0.18);
-        }
-        ui.spot(r, t.title(), 15.0, t.show()).role = Role::Radio(on);
-        preview(ui, t, r, true, player);
-    }
+    super::tabs::draw(ui, id, area.h, player);
 }
 /// The name of a window and what it looks like now. `closes`: with a button for that.
-fn preview(ui: &mut Ui, tile: &Tile, r: Rect, closes: bool, player: Option<&Player>) {
-    let w = tile.win;
+pub fn preview(ui: &mut Ui, tile: &Tile, r: Rect, closes: bool, player: Option<&Player>) {
     let mut h = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
     let x = h.cut_right(26.0);
     if closes {
@@ -963,6 +949,11 @@ fn preview(ui: &mut Ui, tile: &Tile, r: Rect, closes: bool, player: Option<&Play
     }
     ui.text(tile.title(), h, 12.0, 400, ui.c.text);
     let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
+    picture(ui, tile, shot, player);
+}
+/// What it looks like, live if that is possible.
+pub fn picture(ui: &mut Ui, tile: &Tile, shot: Rect, player: Option<&Player>) {
+    let w = tile.win;
     if shot.h <= 0.0 {
         return;
     }

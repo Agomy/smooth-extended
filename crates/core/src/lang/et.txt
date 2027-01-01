@@ -255,6 +255,7 @@ Looking for networks… = Võrkude otsimine…
 Devices = Seadmed
 hour|hours = tund|tundi
 minute|minutes = minut|minutit
+tab|tabs = vahekaart|vahekaarti
 Headset = Peakomplekt
 Earbuds = Kõrvaklapid
 Controller = Pult

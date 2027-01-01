@@ -258,6 +258,7 @@ Looking for networks… = Buscando redes…
 Devices = Dispositivos
 hour|hours = hora|horas
 minute|minutes = minuto|minutos
+tab|tabs = pestaña|pestañas
 Headset = Auriculares
 Earbuds = Auriculares internos
 Controller = Mando

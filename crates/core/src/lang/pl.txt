@@ -250,6 +250,7 @@ Looking for networks… = Szukam sieci…
 Devices = Urządzenia
 hour|hours = godzinę|godziny|godzin
 minute|minutes = minuta|minuty|minut
+tab|tabs = karta|karty|kart
 Headset = Słuchawki
 Earbuds = Słuchawki douszne
 Controller = Kontroler

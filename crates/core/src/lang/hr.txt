@@ -258,6 +258,7 @@ Looking for networks… = Traženje mreža…
 Devices = Uređaji
 hour|hours = sat|sata|sati
 minute|minutes = minuta|minute|minuta
+tab|tabs = kartica|kartice|kartica
 Headset = Slušalice s mikrofonom
 Earbuds = Bubice
 Controller = Kontroler

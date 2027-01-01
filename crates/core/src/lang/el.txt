@@ -255,6 +255,7 @@ Looking for networks… = Αναζήτηση δικτύων…
 Devices = Συσκευές
 hour|hours = ώρα|ώρες
 minute|minutes = λεπτό|λεπτά
+tab|tabs = καρτέλα|καρτέλες
 Headset = Ακουστικά με μικρόφωνο
 Earbuds = Ακουστικά-ψείρες
 Controller = Χειριστήριο

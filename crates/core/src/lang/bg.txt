@@ -258,6 +258,7 @@ Looking for networks… = Търсене на мрежи…
 Devices = Устройства
 hour|hours = час|часа
 minute|minutes = минута|минути
+tab|tabs = раздел|раздела
 Headset = Слушалки с микрофон
 Earbuds = Слушалки тапи
 Controller = Контролер

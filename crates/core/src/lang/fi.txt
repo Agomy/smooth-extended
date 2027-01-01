@@ -256,6 +256,7 @@ Looking for networks… = Etsitään verkkoja…
 Devices = Laitteet
 hour|hours = tunti|tuntia
 minute|minutes = minuutti|minuuttia
+tab|tabs = välilehti|välilehteä
 Headset = Kuulokemikrofoni
 Earbuds = Nappikuulokkeet
 Controller = Ohjain

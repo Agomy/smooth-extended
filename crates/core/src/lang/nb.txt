@@ -256,6 +256,7 @@ Looking for networks… = Ser etter nettverk…
 Devices = Enheter
 hour|hours = time|timer
 minute|minutes = minutt|minutter
+tab|tabs = fane|faner
 Headset = Hodesett
 Earbuds = Ørepropper
 Controller = Kontroller

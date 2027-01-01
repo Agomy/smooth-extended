@@ -259,6 +259,7 @@ Looking for networks… = S'estan cercant xarxes…
 Devices = Dispositius
 hour|hours = hora|hores
 minute|minutes = minut|minuts
+tab|tabs = pestanya|pestanyes
 Headset = Auriculars amb micròfon
 Earbuds = Auriculars de botó
 Controller = Comandament

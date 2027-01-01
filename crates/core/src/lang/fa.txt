@@ -260,6 +260,7 @@ Looking for networks… = در حال جستجوی شبکه‌ها…
 Devices = دستگاه‌ها
 hour|hours = ساعت
 minute|minutes = دقیقه
+tab|tabs = زبانه
 Headset = هدست
 Earbuds = ایرباد
 Controller = دسته بازی

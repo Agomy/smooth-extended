@@ -253,6 +253,7 @@ Looking for networks… = 네트워크 검색 중…
 Devices = 장치
 hour|hours = {}시간
 minute|minutes = {}분
+tab|tabs = 탭 {}개
 Headset = 헤드셋
 Earbuds = 이어폰
 Controller = 컨트롤러

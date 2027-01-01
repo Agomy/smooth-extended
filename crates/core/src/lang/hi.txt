@@ -251,6 +251,7 @@ Looking for networks… = नेटवर्क खोजे जा रहे �
 Devices = डिवाइस
 hour|hours = घंटा|घंटे
 minute|minutes = मिनट|मिनट
+tab|tabs = टैब|टैब
 Headset = हेडसेट
 Earbuds = ईयरबड
 Controller = कंट्रोलर

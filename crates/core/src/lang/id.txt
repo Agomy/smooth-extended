@@ -254,6 +254,7 @@ Looking for networks… = Mencari jaringan…
 Devices = Perangkat
 hour|hours = jam
 minute|minutes = menit
+tab|tabs = tab
 Headset = Headset
 Earbuds = Earbud
 Controller = Kontroler
