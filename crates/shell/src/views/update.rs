@@ -98,9 +98,9 @@ pub fn draw(ui: &mut Ui) {
         let r = foot;
         let done = r.w * v;
         ui.p.fill(r, 14.0, c.track);
-        for (x, w, ink) in [(done, r.w - done, c.text), (0.0, done, c.on_accent)] {
+        for (x, w, ink, full) in [(done, r.w - done, c.text, false), (0.0, done, c.on_accent, true)] {
             ui.p.clip(rect(r.x + x, r.y, w, r.h));
-            if x == 0.0 {
+            if full {
                 light::slab(ui, r, 14.0);
             }
             ui.center(label, r, 13.0, 600, ink);
