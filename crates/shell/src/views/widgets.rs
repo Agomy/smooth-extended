@@ -2,6 +2,7 @@
 use super::bar::*;
 use super::light;
 use crate::state::*;
+use crate::tabs::Tile;
 use crate::ui::*;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Count, Island, Showing, Units};
@@ -16,7 +17,6 @@ use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::stats::{By, Core, Disk, Gpu};
-use smooth_platform::wins::Win;
 
 pub const PAD: f32 = 18.0;
 const TOP: usize = 6;
@@ -52,7 +52,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Weather => (400.0, WEATHER + forecast(st, max) as f32 * FORECAST),
         What::Windows(id) => {
-            let n = st.windows_on(id, ctx.monitor).len().max(1);
+            let n = st.tiles(id, ctx.monitor).len().max(1);
             let most = abreast(st, ctx);
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
             (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
@@ -119,7 +119,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Windows(id) => return app_windows(ui, id),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
-                preview(ui, w, ui.p.area(), false, None);
+                preview(ui, &Tile { win: w, tab: None }, ui.p.area(), false, None);
             }
             return;
         }
@@ -928,10 +928,10 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
     (matches.next().is_none() && (p.can_prev || p.can_play_pause || p.can_next)).then_some(p)
 }
 
-/// All windows of one app, as live pictures.
+/// All windows of one app, as live pictures, and the tabs in them.
 fn app_windows(ui: &mut Ui, id: &str) {
     let st = ui.st;
-    let list = st.windows_on(id, ui.ctx.monitor);
+    let list = st.tiles(id, ui.ctx.monitor);
     let mut area = ui.p.area();
     let player = preview_player(st, id);
     if let Some(p) = player {
@@ -943,29 +943,40 @@ fn app_windows(ui: &mut Ui, id: &str) {
     let most = abreast(st, ui.ctx);
     let rows = list.len().div_ceil(most).max(1);
     let step = ((area.h - 20.0) / rows as f32).min(176.0);
-    for (n, w) in list.iter().enumerate() {
+    for (n, t) in list.iter().enumerate() {
         let r = rect(13.0 + (n % most) as f32 * 236.0, 13.0 + (n / most) as f32 * step, PREVIEW.0, step - 6.0);
-        let on = w.hwnd == st.active;
+        let on = t.win.hwnd == st.active && t.front();
         if on {
             ui.chosen(r, 15.0, 0.18);
         }
-        ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
-        preview(ui, w, r, true, player);
+        ui.spot(r, t.title(), 15.0, t.show()).role = Role::Radio(on);
+        preview(ui, t, r, true, player);
     }
 }
 /// The name of a window and what it looks like now. `closes`: with a button for that.
-fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>) {
+fn preview(ui: &mut Ui, tile: &Tile, r: Rect, closes: bool, player: Option<&Player>) {
+    let w = tile.win;
     let mut h = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
     let x = h.cut_right(26.0);
     if closes {
-        ui.icon_button(x.center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), w.title), Act::CloseWindow(w.hwnd)).tip = None;
+        ui.icon_button(x.center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), tile.title()), tile.close()).tip = None;
     }
-    ui.text(&w.title, h, 12.0, 400, ui.c.text);
+    ui.text(tile.title(), h, 12.0, 400, ui.c.text);
     let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
     if shot.h <= 0.0 {
         return;
     }
     ui.plate(shot, 9.0, ui.c.card);
+    if let Some(tab) = tile.tab.filter(|t| !t.front) {
+        return match (ui.st.tabs.pictures.get(&tab.id), ui.st.owner.get(&w.hwnd)) {
+            (Some(b), _) => {
+                let k = (shot.w / b.w as f32).min(shot.h / b.h as f32);
+                ui.p.image(b, shot.center(b.w as f32 * k, b.h as f32 * k), 9.0, 1.0);
+            }
+            (None, Some(id)) => ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0)),
+            _ => {}
+        };
+    }
     if w.minimized {
         if let (Some(p), Some(t), Some(cover)) = (player, &ui.st.track, &ui.st.cover) {
             if shot.h > 24.0 && p.app.eq_ignore_ascii_case(&t.app) {
@@ -1143,6 +1154,7 @@ mod tests {
     use super::*;
     use crate::ui::tests::Easel;
     use smooth_core::feeds::{Day, Sky, Weather};
+    use smooth_platform::wins::Win;
 
     #[test]
     fn limits_fit_the_last_warning_and_scroll_only_at_the_screen_edge() {

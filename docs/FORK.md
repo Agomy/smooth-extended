@@ -32,6 +32,7 @@ When both have changed the same thing, keep ours, unless the original can by now
 | Batteries of devices, and the light while one is charged | `core/src/gear.rs`, `core/src/drain.rs`, `core/src/refill.rs`, `platform/src/gear.rs`, `compose/src/charge.rs`, `views/charging.rs` |
 | Buttons of notifications, and a sound for silent ones | `answers.rs` in `core`, `shell` and `views`, `platform/src/answer.rs` |
 | What takes up the space on a drive, and the way to the Recycle Bin | `space.rs` in `core`, `platform`, `shell` and `views`, `core/src/tiles.rs`, `platform/src/trash.rs` |
+| Tabs of Explorer among the pictures of its windows | `tabs.rs` in `core`, `platform` and `shell` |
 | The threads of a program on the dashboard | `views/threads.rs`, `Work` in `core/cores.rs` |
 | Bars, sliders and rings that glow | `views/light.rs` |
 | Updates come from this fork | `core/src/release.rs` |

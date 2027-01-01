@@ -339,6 +339,8 @@ pub enum Act {
     NoteDismiss(u32),
     Answer(crate::answers::Do),
     Space(crate::space::Do),
+    /// A tab of Explorer.
+    Folder(crate::tabs::Do),
     NotesDismiss(Vec<u32>),
     /// Show all notifications of a sender, or only the newest again.
     Unfold(String),
@@ -762,6 +764,7 @@ pub struct State {
     pub book: crate::answers::Book,
     /// What takes up the space on a drive, while somebody wants to know.
     pub space: crate::space::Space,
+    pub tabs: crate::tabs::Book,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -980,6 +983,7 @@ impl State {
             unfolded: None,
             book: Default::default(),
             space: Default::default(),
+            tabs: Default::default(),
             toast: None,
             code: None,
             shot: None,
@@ -1389,7 +1393,7 @@ impl State {
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     /// Whether somebody who points at this app gets to see its windows.
     pub fn previewed(&self, id: &str, monitor: isize) -> bool {
-        let n = self.windows_on(id, monitor).len();
+        let n = self.tiles(id, monitor).len();
         match self.cfg.bar.previews {
             Previews::Always => n > 0,
             Previews::Several => n > 1,

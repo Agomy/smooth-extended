@@ -319,6 +319,7 @@ impl App {
                 }
             }
             Act::CloseWindow(h) => self.close_window(h),
+            Act::Folder(does) => self.tab(does),
 
             Act::Media(c) => {
                 if c == media::Cmd::Toggle {

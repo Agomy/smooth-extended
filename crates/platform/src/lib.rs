@@ -39,6 +39,7 @@ pub mod privacy;
 pub mod space;
 pub mod sqlite;
 pub mod stats;
+pub mod tabs;
 pub mod taskbar;
 pub mod tone;
 mod traffic;

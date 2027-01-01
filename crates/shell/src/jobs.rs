@@ -89,6 +89,8 @@ pub enum Msg {
     Answered(u32, bool),
     /// What a drive is full of.
     Space(Arc<os::space::Search>, crate::space::News),
+    /// About the tabs of Explorer.
+    Tabs(crate::tabs::News),
     /// How full the drives are.
     Full(Vec<os::stats::Disk>),
     /// An app with that name could not open what was dropped on it.

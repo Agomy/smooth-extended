@@ -7,6 +7,7 @@ use crate::layout::{gap, margin};
 use crate::overlay::{grows_from, in_the_middle, Cargo, Panel, Side, Slot, Spread};
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke, Pull};
+use crate::tabs::Do;
 use crate::ui::{g, Role};
 use crate::uia::Ask;
 use crate::views::topic;
@@ -75,6 +76,8 @@ pub enum Grab {
 #[derive(Debug, PartialEq)]
 enum Reach {
     Window(isize),
+    /// A window, and one of its tabs.
+    Tab(isize, isize),
     /// First something has to be chosen there: one of the windows of an app, or an app that had no room on the bar.
     Panel(What),
     Desktop,
@@ -89,6 +92,7 @@ fn reach(st: &State, monitor: isize, slot: Slot, act: &Act) -> Option<Reach> {
         (Slot::Bar(_), Act::Toggle(w @ What::Widget(Island::Apps))) => Some(Reach::Panel(w.clone())),
         (Slot::Bar(_), Act::ShowDesktop) => Some(Reach::Desktop),
         (Slot::Pop, Act::Window(w)) | (Slot::Bar(_) | Slot::Pop, Act::One(_, w)) => Some(Reach::Window(*w)),
+        (Slot::Pop, Act::Folder(Do::Show(w, tab))) => Some(Reach::Tab(*w, *tab)),
         _ => None,
     }
 }
@@ -257,7 +261,7 @@ impl App {
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
-                        let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
+                        let Some((win, r)) = self.screens[n].spot(Slot::Pop, place).and_then(|(s, r)| Some((self.st.whole(&s.act).filter(|_| s.role != Role::Button)?, r))) else { return };
                         let home = self.screens[n].nest().unwrap_or_default();
                         self.feel(n, Slot::Pop, place, None);
                         self.close(false);
@@ -488,7 +492,7 @@ impl App {
         let screen = &self.screens[self.index(input)?];
         match (slot, &screen.spot(slot, place)?.0.act) {
             (Slot::Bar(_), Act::ShowDesktop) => Some((0, screen.show)),
-            (Slot::Pop, Act::Window(h) | Act::CloseWindow(h)) if self.peek_panel_hovered() => self.st.wins.iter().any(|w| w.hwnd == *h && !wins::elsewhere(*h)).then_some((*h, screen.show)),
+            (Slot::Pop, act) if self.peek_panel_hovered() => self.st.whole(act).filter(|h| self.st.wins.iter().any(|w| w.hwnd == *h) && !wins::elsewhere(*h)).map(|h| (h, screen.show)),
             _ => None,
         }
     }
@@ -572,6 +576,9 @@ impl App {
         }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
+        if let (Some((Act::App(id), _)), Some((_, Slot::Bar(_), _))) = (&spot, &hit) {
+            self.look_at_tabs(id, true);
+        }
         let windows = match &spot {
             Some((Act::App(id), _)) => hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
             _ => None,
@@ -647,7 +654,8 @@ impl App {
                         self.show_desktop();
                     }
                 }
-                Some(Reach::Window(w)) => {
+                Some(Reach::Tab(w, tab)) if !self.run.hands_off => self.tab(Do::Show(w, tab)),
+                Some(Reach::Window(w) | Reach::Tab(w, _)) => {
                     self.close(false);
                     if !self.run.hands_off {
                         wins::activate(w);
@@ -901,6 +909,7 @@ impl App {
                         Act::One(_, w) if self.st.cfg.bar.middle_click_closes => self.act(Act::CloseWindow(w), at),
                         Act::App(id) | Act::One(id, _) => self.act(Act::NewWindow(id), at),
                         Act::Window(w) | Act::CloseWindow(w) => self.close_window(w),
+                        Act::Folder(Do::Show(w, tab) | Do::Close(w, tab)) => self.tab(Do::Close(w, tab)),
                         _ => {}
                     },
                 }
@@ -2491,6 +2500,7 @@ fn beside(open: Option<&What>, hit: Option<(Slot, Option<Place>)>) -> bool {
 fn window_of(act: &Act) -> Option<isize> {
     match act {
         Act::Window(h) | Act::CloseWindow(h) => Some(*h),
+        Act::Folder(Do::Show(_, tab) | Do::Close(_, tab)) => Some(*tab),
         _ => None,
     }
 }

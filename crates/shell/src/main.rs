@@ -20,6 +20,7 @@ mod space;
 mod start;
 mod state;
 mod surface;
+mod tabs;
 mod take;
 mod ui;
 mod uia;

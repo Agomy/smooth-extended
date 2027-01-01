@@ -1924,6 +1924,7 @@ impl App {
             }
             Msg::Answered(id, ok) => self.answered(id, ok),
             Msg::Space(from, news) => self.on_space(from, news),
+            Msg::Tabs(news) => self.on_tabs(news),
             Msg::Full(all) => self.on_drives(all),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
@@ -2668,6 +2669,7 @@ impl App {
             }
         }
         self.activated();
+        self.tabs_again();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
             self.close(!self.soft);
@@ -3008,6 +3010,7 @@ impl App {
             tray::ask_again();
         }
         match w {
+            What::Windows(id) => self.look_at_tabs(id, true),
             What::Start => {
                 self.st.start_folder = None;
                 self.st.drafts.insert(Field::Search, TextBox::default());

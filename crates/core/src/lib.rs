@@ -51,6 +51,7 @@ pub mod stash;
 pub mod stats;
 pub mod store;
 pub mod strain;
+pub mod tabs;
 pub mod tasks;
 pub mod tiles;
 pub mod toast;
