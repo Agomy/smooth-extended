@@ -141,15 +141,16 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         _ => edge.turn(bar::size(st, sh, ctx, i)).0,
     };
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { long(*ctx, *i) } }).collect();
-    // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0);
+    // Keep the user's position in the order even when all favourite apps are closed. An open panel needs its island, also if that
+    // has nothing to show: this is where hidden devices are brought back.
+    let owner = grown.map(|(i, _)| i);
+    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Gear) || i.w > 0.0 || Some(i.kind) == owner);
     // A panel that grows out of the pill brings it back while it is open.
     if (st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) || tells_beside(st, ctx.monitor) {
         items.retain(|i| i.kind != Island::Pill);
     }
     // The apps take what the others leave.
     let always = if bar.recycle_bin { 2.0 } else { 1.0 } * bar::SLOT;
-    let owner = grown.map(|(i, _)| i);
     let (n, titles) = (st.tasks_on(ctx.monitor).len(), bar::titles(st, *ctx).1);
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + gap).sum();
@@ -1052,6 +1053,12 @@ mod tests {
             assert!(long(&st) > w, "now it says how much is left");
             st.cfg.gear.hidden = vec!["Mouse".into()];
             assert_eq!(islands(&st, &sh, &mut ctx, None), without);
+            if edge == Edge::Bottom {
+                // Or nobody could ever bring it back.
+                let open = islands(&st, &sh, &mut ctx, Some((Island::Gear, (366.0, 300.0))));
+                let r = open.iter().find(|i| i.0 == Island::Gear).unwrap().1;
+                assert!((r.w, r.h) == (366.0, 300.0) && on_screen(ctx, r));
+            }
         }
     }
     #[test]
