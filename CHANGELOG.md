@@ -5,9 +5,17 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.1+7
 
+### Added
+
+- While a device is being charged you see how long it takes until it is full, if the device says how full it is. Once Smooth has seen it being filled up, it goes by that.
+
 ### Changed
 
 - While a device is being charged its ring glows, and light runs along it as far as it is full. That takes the place of the small bolt.
+
+### Fixed
+
+- The panel of the devices opens and stays open when all of them are hidden from the bar, so that they can be shown again.
 
 ## 0.7.1+6
 

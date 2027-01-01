@@ -1028,11 +1028,14 @@ pub fn body(ui: &mut Ui, w: &What) {
 pub fn days() -> String {
     plural(DAYS as u64, "day", "days")
 }
-/// How long a battery will last, unless it is being charged.
+/// How long a battery will last, or how long it takes until it is full.
 pub fn lasts(st: &State, d: &Device) -> Option<String> {
-    if d.charge.charging || d.charge.percent.is_none() {
-        return None;
+    if d.charge.charging {
+        let m = smooth_core::refill::rough(st.drain.full(d, utc(st))?);
+        let time = if m < 60 { plural(m, "minute", "minutes") } else { smooth_core::i18n::span(m as i64 * 60) };
+        return Some(tr("Full in about {}").replace("{}", &time));
     }
+    d.charge.percent?;
     let time = match st.drain.left(d) {
         None => return Some(tr("Working out how long it lasts").into()),
         Some(Left::Hours(n)) => plural(n, "hour", "hours"),
@@ -1123,7 +1126,7 @@ fn gear(ui: &mut Ui, mut a: Rect) {
         let more = [kind, if d.bluetooth { "Bluetooth" } else { "" }, if d.charge.charging { tr("Charging") } else { "" }, if d.charge.guessed && !d.charge.charging { tr("estimated") } else { "" }];
         let more: Vec<_> = more.into_iter().filter(|s| !s.is_empty()).collect();
         ui.text(&d.name, rect(r.x, r.cy() - 19.0, r.w, 20.0), 13.5, 600, c.text);
-        let below = lasts(st, d).filter(|_| tall).unwrap_or_else(|| more.join(" · "));
+        let below = lasts(st, d).filter(|_| tall || d.charge.charging).unwrap_or_else(|| more.join(" · "));
         ui.text(&below, rect(r.x, r.cy() + 1.0, r.w, 17.0), 12.0, 400, c.dim);
     }
     ui.card(foot);

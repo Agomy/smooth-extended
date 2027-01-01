@@ -38,6 +38,7 @@ pub mod night;
 pub mod parts;
 pub mod qr;
 pub mod quickadd;
+pub mod refill;
 pub mod release;
 pub mod removal;
 pub mod search;

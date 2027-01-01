@@ -29,7 +29,7 @@ When both have changed the same thing, keep ours, unless the original can by now
 | Players as a deck of cards | `core/src/deck.rs`, `views/home.rs` |
 | Dashboard and its recording | `core/src/dash.rs`, `shell/src/dash.rs`, `views/dash.rs` |
 | One set of marks for what is too much | `core/src/strain.rs` |
-| Batteries of devices, and the light while one is charged | `core/src/gear.rs`, `platform/src/gear.rs`, `compose/src/charge.rs`, `views/charging.rs` |
+| Batteries of devices, and the light while one is charged | `core/src/gear.rs`, `core/src/drain.rs`, `core/src/refill.rs`, `platform/src/gear.rs`, `compose/src/charge.rs`, `views/charging.rs` |
 | Buttons of notifications, and a sound for silent ones | `answers.rs` in `core`, `shell` and `views`, `platform/src/answer.rs` |
 | What takes up the space on a drive, and the way to the Recycle Bin | `space.rs` in `core`, `platform`, `shell` and `views`, `core/src/tiles.rs`, `platform/src/trash.rs` |
 | The threads of a program on the dashboard | `views/threads.rs`, `Work` in `core/cores.rs` |

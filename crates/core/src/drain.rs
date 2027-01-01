@@ -1,5 +1,6 @@
 //! How full the batteries of devices have been in the last days, and how long they will last.
 use crate::gear::{Device, Kind};
+use crate::refill::{self, Point};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -7,6 +8,8 @@ const HOUR: i64 = 3600;
 /// How far back it goes, in days and in seconds.
 pub const DAYS: i64 = 7;
 const KEPT: i64 = DAYS * 24 * HOUR;
+/// Charging is remembered for longer: the next time it will go much the same way, and that may be weeks later.
+const CHARGES: i64 = 60 * 24 * HOUR;
 /// Not heard of for longer than this, a device was off or asleep, or the PC was. Looks are two minutes apart.
 const GAP: i64 = 15 * 60;
 /// A level worked out from a voltage goes up and down by one all the time. That is no change.
@@ -75,7 +78,7 @@ impl History {
             new = true;
         }
         self.0.retain(|_, list| {
-            list.retain(|l| l.to > now - KEPT);
+            list.retain(|l| l.to > now - if l.charging { CHARGES } else { KEPT });
             !list.is_empty()
         });
         new
@@ -124,6 +127,45 @@ impl History {
         let hours = percent as f64 * time as f64 / fallen as f64 / HOUR as f64;
         Some(if on || hours < 36.0 { Left::Hours(hours.round().max(1.0) as u64) } else { Left::Days((hours / 24.0).round() as u64) })
     }
+
+    /// Seconds until a battery that is being charged is full. Nothing while that cannot be said, or if its level is only guessed.
+    pub fn full(&self, d: &Device, now: i64) -> Option<i64> {
+        d.charge.percent.filter(|_| d.charge.charging && !d.charge.guessed)?;
+        let mut all = charges(self.0.get(&d.name)?);
+        let this = all.pop().filter(|c| now - c.to <= GAP)?;
+        refill::left(&this.points, all.iter().rev().find(|c| c.full()).map(|c| &c.points[..]), now)
+    }
+}
+
+/// One time on the cable.
+struct Filling {
+    points: Vec<Point>,
+    to: i64,
+}
+impl Filling {
+    fn full(&self) -> bool {
+        self.points.last().is_some_and(|p| p.1 >= refill::DONE)
+    }
+}
+/// All of them, the oldest first.
+fn charges(list: &[Level]) -> Vec<Filling> {
+    let mut all: Vec<Filling> = vec![];
+    let mut on = false;
+    for l in list {
+        let goes_on = on && all.last().is_some_and(|c| l.from - c.to <= GAP);
+        on = l.charging;
+        // When it is done it no longer says that it is charged.
+        if !goes_on && l.charging {
+            all.push(Filling { points: vec![], to: 0 });
+        } else if !goes_on || !l.charging && l.percent < refill::DONE {
+            continue;
+        }
+        if let Some(c) = all.last_mut() {
+            c.points.push((l.from, l.percent));
+            c.to = l.to;
+        }
+    }
+    all
 }
 
 /// Between two levels it goes straight from one to the other.
@@ -244,6 +286,31 @@ mod tests {
             d.charge.charging = true;
             assert_eq!(h.left(&d), None);
         }
+    }
+    #[test]
+    fn charging_ends_sooner_or_later() {
+        let (mut h, mut d) = (History::default(), dev(Kind::Mouse, 20));
+        hours(&mut h, &mut d, START, 1, 21.0, 1.0);
+        assert_eq!(h.full(&d, START + HOUR), None, "it is not charged");
+        d.charge.charging = true;
+        let from = START + HOUR + 120;
+        hours(&mut h, &mut d, from, 1, 30.0, -60.0);
+        let guess = h.full(&d, from + HOUR).unwrap();
+        assert!((600..2400).contains(&guess), "{guess}");
+        assert_eq!(h.full(&d, from + HOUR + GAP + 1), None, "it is gone");
+        // It takes its time at the end, and says that it is done by no longer being charged.
+        hours(&mut h, &mut d, from + HOUR + 120, 1, 90.0, -8.0);
+        d.charge = Charge { percent: Some(100), ..Default::default() };
+        h.look(&[d.clone()], from + 2 * HOUR + 240);
+        assert_eq!(h.full(&d, from + 2 * HOUR + 240), None);
+        // Three weeks later that is still known.
+        let later = from + 21 * 24 * HOUR;
+        d.charge.charging = true;
+        hours(&mut h, &mut d, later, 1, 30.0, -60.0);
+        let knows = h.full(&d, later + HOUR).unwrap();
+        assert!((HOUR - 300..HOUR + 600).contains(&knows), "{knows}");
+        d.charge.guessed = true;
+        assert_eq!(h.full(&d, later + HOUR), None);
     }
     #[test]
     fn charging_does_not_count() {
