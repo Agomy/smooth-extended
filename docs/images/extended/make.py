@@ -3,7 +3,7 @@
     for t in dark light; do
         smooth --render layers out/pics/$t bar widget-cpu widget-gpu widget-memory widget-network widget-gear settings-bar-screen menu-end deck quick start pill-music $([ $t = light ] && echo light) accent=#8c7bff scale=2
     done
-    smooth --render dash out/pics/dash.png accent=#8c7bff scale=2
+    smooth --render dash-threads out/pics/dash.png accent=#8c7bff scale=2
     smooth --render space out/pics/space.png scale=1
     python docs/images/extended/make.py out/pics docs/images/extended
 """

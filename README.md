@@ -44,6 +44,10 @@ icon itself stays free, and the number is there when you point at it.
 
 ### And there is more
 
+- **Notifications you can answer:** point at one in the pill, and a card opens with the whole text and the buttons of its app, and with a field for a
+  reply where there is one. Reminders wait until you have done something about them. If you like, apps that come without a sound get one.
+- **One light for everything:** bars, sliders and rings glow the same way all over Smooth. Without transparency, in high contrast and while power is
+  saved they are plain.
 - **Dashboard:** one screen with everything Smooth measures: every thread of the processor, the graphics card, memory, disks and network, the last
   5, 15 or 60 minutes of each, the programs that use the most, and the batteries of your devices. Open it with the arrows at the top of one of those
   panels, or type “Dashboard” into the search. With *Settings → General → Record for the dashboard all the time* it knows the last hour as soon as it
@@ -51,7 +55,7 @@ icon itself stays free, and the number is there when you point at it.
 - **Too much is easy to see:** amber from 80% and red from 90%, on the bar, in the panels and on the dashboard, and in °C for the graphics card. In the
   curves of the dashboard only the part above is coloured, so you see when it was.
 - **Processor:** every core has its own graph, with a line for each of its threads. The list says which program has a thread that cannot go any
-  faster, even while the processor as a whole looks bored.
+  faster, even while the processor as a whole looks bored. Point at a program on the dashboard for its three busiest threads.
 - **Memory:** a bar shows in colours which programs take it.
 - **Disks and network:** the panels show how fast each drive reads and writes, and the programs that move the most data.
 - **What takes up the space?** One click at a drive opens a page of its own: the folders as a list and as glass tiles as large as what is in them, and
@@ -66,7 +70,7 @@ icon itself stays free, and the number is there when you point at it.
 - **Notification area:** the menus of programs such as Steam and G HUB open where they should.
 - **Less work for the processor:** *Settings → Appearance → Use less processor time* halves what Smooth needs while music plays, and nothing disappears for it.
 
-![The dashboard: every thread of the processor, the graphics card, memory, disks, network and the batteries of devices](docs/images/extended/dashboard.jpg)
+![The dashboard: every thread of the processor, with the busiest threads of one program, the graphics card, memory, disks, network and the batteries of devices](docs/images/extended/dashboard.jpg)
 
 ![What takes up the space: the folders of a drive as a list and as glass tiles](docs/images/extended/space.jpg)
 
