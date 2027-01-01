@@ -64,7 +64,10 @@ icon itself stays free, and the number is there when you point at it.
   and what Windows or a program needs stays.
 - **Lists you can use:** click a program to bring its window forward. Right-click to close it, to find its file, or to end it.
 - **Batteries:** an island for those of mice, headsets and other devices, by Bluetooth or behind one of Logitech's receivers, without G HUB. The panel
-  has the last seven days of each and says about how long it will still last. Turn on *Devices* under *Settings → Islands*.
+  has the last seven days of each and says about how long it will still last. While one is being charged, light runs along its ring, and you see about
+  how long it takes until it is full. Turn on *Devices* under *Settings → Islands*.
+- **Tabs of Explorer:** point at the icon of Explorer, and a window with several tabs is a stack. Point at that for a strip and a picture of each tab. A
+  click leads right to it, and it can be closed there, too.
 - **Each screen as you like it:** the shape, the distance from the edge, the background, the space that is kept for the bar, the open apps and how much
   the meters show can differ from screen to screen. Choose one with *Settings for* at the top of the pages *Bar* and *Islands*.
 - **Notification area:** the menus of programs such as Steam and G HUB open where they should.

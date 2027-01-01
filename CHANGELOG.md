@@ -5,8 +5,10 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.2+1
 
-Smooth Extended on top of the original's 0.7.2, with all of its more than 160 repairs. They are listed below, under 0.7.2. Your settings go
-on as they are.
+Smooth Extended on top of the original's 0.7.2, with all of its more than 160 repairs. Among them: a window you choose comes to the front for
+certain, windows and icons that were missing on the bar are found, clicking an app goes through all of its windows, and Start opens over games.
+The [list of changes](https://github.com/Agomy/smooth-extended/blob/anpassungen/CHANGELOG.md) has all of them, under 0.7.2. Your settings go on
+as they are.
 
 ### Added
 
